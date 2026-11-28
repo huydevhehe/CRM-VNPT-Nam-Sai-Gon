@@ -311,6 +311,15 @@ export default function RenewalsPage() {
       : []),
   ];
 
+  const cohortT = data.filter((r) => r.cohort === "THÁNG T");
+  const cohortT1 = data.filter((r) => r.cohort === "THÁNG T-1");
+  const completedT = cohortT.filter((r) => r.status === "Hoàn thành").length;
+  const completedT1 = cohortT1.filter((r) => r.status === "Hoàn thành").length;
+  const rateT = cohortT.length > 0 ? ((completedT / cohortT.length) * 100).toFixed(1) : "0.0";
+  const rateT1 = cohortT1.length > 0 ? ((completedT1 / cohortT1.length) * 100).toFixed(1) : "0.0";
+  const waitingPayment = data.filter((r) => r.status === "Khách hẹn thanh toán").length;
+  const failedOrSuspended = data.filter((r) => r.status === "Thất bại").length;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -380,27 +389,27 @@ export default function RenewalsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="GIA HẠN THÁNG T"
-          value="57.0%"
-          subtitle="684 / 1.200 giao dịch hoàn thành"
+          value={loading ? "..." : `${rateT}%`}
+          subtitle={`${completedT} / ${cohortT.length} giao dịch hoàn thành`}
           icon={RotateCw}
           badge="Tháng T"
         />
         <KpiCard
           title="GIA HẠN THÁNG T-1"
-          value="65.0%"
-          subtitle="780 / 1.200 giao dịch hoàn thành"
+          value={loading ? "..." : `${rateT1}%`}
+          subtitle={`${completedT1} / ${cohortT1.length} giao dịch hoàn thành`}
           icon={CheckCircle}
           badge="Tháng T-1"
         />
         <KpiCard
           title="KHÁCH HẸN THANH TOÁN"
-          value="142"
+          value={loading ? "..." : String(waitingPayment)}
           subtitle="Cần liên hệ lại đôn đốc"
           icon={Clock}
         />
         <KpiCard
           title="THẤT BẠI / TẠM NGƯNG"
-          value="38"
+          value={loading ? "..." : String(failedOrSuspended)}
           subtitle="Cần phương án chăm sóc giữ chân"
           icon={AlertTriangle}
         />

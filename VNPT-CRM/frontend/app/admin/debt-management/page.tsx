@@ -15,6 +15,7 @@ import {
   importDebtsExcel,
 } from "@/lib/api/debts.api";
 import { getStaff } from "@/lib/api/staff.api";
+import { formatMoney } from "@/lib/money";
 import { useAuth } from "@/lib/auth/auth-context";
 import StaffKpiTable from "@/components/admin/kpi/StaffKpiTable";
 
@@ -266,6 +267,16 @@ export default function DebtManagementPage() {
       : []),
   ];
 
+  const totalImmediate = data.reduce((sum, d) => sum + (d.immediateDebt || 0), 0);
+  const totalCumulative = data.reduce((sum, d) => sum + (d.cumulativeDebt || 0), 0);
+  const totalCollected = data.reduce((sum, d) => sum + (d.collectedAmount || 0), 0);
+  const rateImmediate = totalImmediate > 0 ? ((totalCollected / totalImmediate) * 100).toFixed(1) : "0.0";
+  const rateCumulative =
+    totalImmediate + totalCumulative > 0
+      ? ((totalCollected / (totalImmediate + totalCumulative)) * 100).toFixed(1)
+      : "0.0";
+  const remainingImmediate = Math.max(0, totalImmediate - totalCollected);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -342,26 +353,26 @@ export default function DebtManagementPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="TỶ LỆ THU NGAY"
-          value="98.0%"
+          value={loading ? "..." : `${rateImmediate}%`}
           subtitle="Tổng đã thu / Tổng phải thu"
           icon={Receipt}
           badge="Tháng T"
         />
         <KpiCard
           title="TỶ LỆ THU LŨY KẾ"
-          value="78.0%"
+          value={loading ? "..." : `${rateCumulative}%`}
           subtitle="Tổng đã thu / Phải thu lũy kế"
           icon={CheckCircle2}
         />
         <KpiCard
           title="NỢ THU NGAY CÒN LẠI"
-          value="128,6 tr ₫"
+          value={loading ? "..." : formatMoney(remainingImmediate)}
           subtitle="Cần theo dõi đôn đốc"
           icon={AlertCircle}
         />
         <KpiCard
           title="TỔNG NỢ LŨY KẾ"
-          value="482,3 tr ₫"
+          value={loading ? "..." : formatMoney(totalCumulative)}
           subtitle="Dồn qua các kỳ trước"
           icon={AlertCircle}
         />
