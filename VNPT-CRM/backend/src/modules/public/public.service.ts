@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { query, run } from "../../database/db.js";
-import { LEAD_CHANNELS, LEAD_GROUPS, ROLES, UNASSIGNED_STAFF, USER_STATUS } from "../../constants/org.js";
+import { LEAD_GROUPS, ROLES, UNASSIGNED_STAFF, USER_STATUS } from "../../constants/org.js";
+import { CTV_CHANNEL } from "../channel-source/channel-source.service.js";
+
+/** Kênh mặc định khi Lead công khai không qua mã giới thiệu CTV. */
+const ONLINE_CHANNEL = "Online";
 
 export const NAME_MIN = 2;
 export const NAME_MAX = 100;
@@ -78,7 +82,7 @@ export class PublicService {
   async createLead(input: PublicLeadInput): Promise<void> {
     const { name, phone, demand, refCode } = validate(input);
     const ctvId = await this.findActiveCtvIdByRefCode(refCode);
-    const channel = ctvId ? LEAD_CHANNELS[1] : LEAD_CHANNELS[0];
+    const channel = ctvId ? CTV_CHANNEL : ONLINE_CHANNEL;
     const id = `LEAD-${Date.now()}-${randomBytes(3).toString("hex")}`;
 
     await run(

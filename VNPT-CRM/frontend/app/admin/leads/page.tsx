@@ -26,6 +26,7 @@ import { getStaff } from "@/lib/api/staff.api";
 import { useAuth } from "@/lib/auth/auth-context";
 import { LeadRecord, LeadStatus, StaffRecord, TerritoryRecord } from "@/lib/crm/types/crm.types";
 import { LEAD_CHANNELS, LEAD_GROUP_LABEL } from "@/lib/crm/constants/org.constants";
+import { useChannelGroups } from "@/lib/hooks/useChannelGroups";
 import { isBackwardMove, LEAD_STATUSES } from "@/lib/crm/lead-status";
 import {
   ChannelDetailValue,
@@ -97,6 +98,7 @@ type LeadRowView = LeadRecord & { channelDetail: string };
 export default function LeadsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "Admin";
+  const channelOptions = useChannelGroups();
   const [data, setData] = useState<LeadRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -829,7 +831,7 @@ export default function LeadsPage() {
                     }
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
                   >
-                    {LEAD_CHANNELS.map((c) => (
+                    {channelOptions.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>

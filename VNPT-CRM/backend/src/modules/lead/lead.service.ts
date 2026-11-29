@@ -1,7 +1,6 @@
 import { query, run } from "../../database/db.js";
 import {
   ACTIVE_AM_ROLES,
-  LEAD_CHANNELS,
   LEAD_GROUPS,
   RANDOM_STAFF_TOKEN,
   ROLES,
@@ -9,6 +8,9 @@ import {
   USER_STATUS,
 } from "../../constants/org.js";
 import { ChannelSourceError, validateChannelDetail } from "../channel-source/channel-source.service.js";
+import { ChannelGroupService } from "../channel-group/channel-group.service.js";
+
+const channelGroupService = new ChannelGroupService();
 import { BACKWARD_BLOCKED_MESSAGE, isBackwardMove, isLeadStatus } from "./lead-status.js";
 
 export class LeadServiceError extends Error {
@@ -282,7 +284,7 @@ export class LeadService {
       throw new LeadServiceError("Thiếu thông tin bắt buộc để tạo Lead", 400);
     }
 
-    if (!(LEAD_CHANNELS as readonly string[]).includes(data.channel)) {
+    if (!(await channelGroupService.isActiveName(data.channel))) {
       throw new LeadServiceError("Kênh phát triển không hợp lệ", 400);
     }
 
@@ -462,7 +464,7 @@ export class LeadService {
       input.channel !== undefined || input.channelSourceId !== undefined || input.referredByCtvId !== undefined;
     if (channelTouched) {
       const channel = input.channel === undefined ? existing.channel : String(input.channel);
-      if (!(LEAD_CHANNELS as readonly string[]).includes(channel)) {
+      if (!(await channelGroupService.isActiveName(channel))) {
         throw new LeadServiceError("Kênh phát triển không hợp lệ", 400);
       }
       const channelChanged = channel !== existing.channel;
