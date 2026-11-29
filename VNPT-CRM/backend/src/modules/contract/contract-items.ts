@@ -1,4 +1,5 @@
 import { query, run } from "../../database/db.js";
+import { PAYMENT_METHODS } from "../../constants/org.js";
 
 /**
  * Dòng dịch vụ/thiết bị của một đơn hàng (STT 10 — một mã GD có thể có nhiều
@@ -15,6 +16,8 @@ export interface ContractItemInput {
   quantity?: number | null;
   unitPrice: number;
   termMonths?: number | null;
+  /** Hình thức thanh toán riêng của dòng này; để trống = dùng chung của cả đơn. */
+  paymentType?: string | null;
   startDate?: string | null;
   note?: string | null;
 }
@@ -30,6 +33,7 @@ export interface NormalizedContractItem {
   unitPrice: number;
   amount: number;
   termMonths: number | null;
+  paymentType: string | null;
   startDate: string | null;
   note: string | null;
 }
@@ -47,6 +51,7 @@ export interface ContractItemRow {
   unit_price: number;
   amount: number;
   term_months: number | null;
+  payment_type: string | null;
   start_date: string | null;
   note: string | null;
   legacy: boolean;
@@ -65,6 +70,7 @@ export interface ContractItemDto {
   unitPrice: number;
   amount: number;
   termMonths: number | null;
+  paymentType: string | null;
   startDate: string | null;
   note: string | null;
   legacy: boolean;
@@ -75,6 +81,7 @@ export const LINE_TYPE_INVALID_MESSAGE = "Loại dòng không hợp lệ (phải
 export const UNIT_PRICE_INVALID_MESSAGE = "Đơn giá phải là số và không được âm";
 export const QUANTITY_INVALID_MESSAGE = "Số lượng phải là số nguyên từ 1 trở lên";
 export const SUBSCRIBER_CODE_REQUIRED_MESSAGE = "Dòng dịch vụ phải có mã thuê bao";
+export const PAYMENT_TYPE_INVALID_MESSAGE = "Hình thức thanh toán của dòng không hợp lệ";
 
 export function subscriberCodeDuplicateMessage(code: string): string {
   return `Mã thuê bao "${code}" bị trùng trong đơn hàng`;
@@ -132,6 +139,11 @@ export function normalizeContractItems(rawItems: ContractItemInput[]): Normalize
         ? null
         : Number(raw.termMonths);
 
+    const paymentType = raw.paymentType ? String(raw.paymentType).trim() : null;
+    if (paymentType && !(PAYMENT_METHODS as readonly string[]).includes(paymentType)) {
+      throw new Error(PAYMENT_TYPE_INVALID_MESSAGE);
+    }
+
     return {
       lineNo: idx + 1,
       lineType,
@@ -143,6 +155,7 @@ export function normalizeContractItems(rawItems: ContractItemInput[]): Normalize
       unitPrice,
       amount: Math.round(quantity * unitPrice * 100) / 100,
       termMonths: Number.isInteger(termMonths) ? termMonths : null,
+      paymentType,
       startDate: raw.startDate ? String(raw.startDate) : null,
       note: raw.note ? String(raw.note) : null,
     };
@@ -218,6 +231,7 @@ export function expandLegacyItems(input: {
       unitPrice,
       amount: unitPrice,
       termMonths: input.termMonths ?? null,
+      paymentType: null,
       startDate: null,
       note: null,
     };
@@ -254,8 +268,8 @@ export async function replaceContractItems(
     await db.run(
       `INSERT INTO contract_items (
         id, contract_id, line_no, line_type, service_group, service_name, package_name,
-        subscriber_code, quantity, unit_price, amount, term_months, start_date, note, legacy, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        subscriber_code, quantity, unit_price, amount, term_months, payment_type, start_date, note, legacy, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newItemId(contractId, item.lineNo),
         contractId,
@@ -269,6 +283,7 @@ export async function replaceContractItems(
         item.unitPrice,
         item.amount,
         item.termMonths,
+        item.paymentType,
         item.startDate,
         item.note,
         legacy,
@@ -291,6 +306,7 @@ function toItemDto(row: ContractItemRow): ContractItemDto {
     unitPrice: Number(row.unit_price),
     amount: Number(row.amount),
     termMonths: row.term_months ?? null,
+    paymentType: row.payment_type ?? null,
     startDate: row.start_date ?? null,
     note: row.note ?? null,
     legacy: Boolean((row as any).legacy),

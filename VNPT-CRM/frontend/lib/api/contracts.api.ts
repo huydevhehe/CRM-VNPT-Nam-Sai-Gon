@@ -21,6 +21,8 @@ export type CreateContractInput = Pick<ContractRecord, "transactionCode" | "chan
   paymentMethod?: string | null;
   taxCode?: string | null;
   contractNumber?: string | null;
+  /** Mã hợp đồng (từ OneBSS, nhập tay) — để trống Số hợp đồng + có mã này thì server tự ghép. */
+  contractCode?: string | null;
   signedDate?: string | null;
   termMonths?: number | null;
   prepaidMonths?: number | null;

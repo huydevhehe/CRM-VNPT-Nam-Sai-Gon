@@ -55,6 +55,7 @@ export interface ContractRow {
   customer_id: string | null;
   tax_code: string | null;
   contract_number: string | null;
+  contract_code: string | null;
   signed_date: string | null;
   term_months: number | null;
   prepaid_months?: number | null;
@@ -88,6 +89,8 @@ export interface ContractRecordDto {
   customerId: string | null;
   taxCode: string | null;
   contractNumber: string | null;
+  /** Mã hợp đồng (lấy từ OneBSS, nhập tay) — dùng để tự sinh contractNumber. */
+  contractCode: string | null;
   signedDate: string | null;
   termMonths: number | null;
   prepaidMonths: number | null;
@@ -131,6 +134,7 @@ export interface CreateContractInput {
   customerId?: string | null;
   taxCode?: string | null;
   contractNumber?: string | null;
+  contractCode?: string | null;
   signedDate?: string | null;
   termMonths?: number | null;
   prepaidMonths?: number | null;
@@ -162,6 +166,7 @@ export interface UpdateContractInfoInput {
   customerId?: string | null;
   taxCode?: string | null;
   contractNumber?: string | null;
+  contractCode?: string | null;
   signedDate?: string | null;
   termMonths?: number | null;
   prepaidMonths?: number | null;
@@ -239,6 +244,7 @@ function toContractRecord(row: ContractRow): ContractRecordDto {
     customerId: row.customer_id ?? null,
     taxCode: row.tax_code ?? null,
     contractNumber: row.contract_number ?? null,
+    contractCode: row.contract_code ?? null,
     signedDate: row.signed_date ?? null,
     termMonths: row.term_months ?? null,
     prepaidMonths: row.prepaid_months ?? null,
@@ -519,6 +525,12 @@ export class ContractService {
       ? Array.from(new Set(normalizedItems.map((i) => i.packageName).filter(Boolean))).join("; ") || null
       : data.packageName ?? null;
 
+    const contractCode = (data.contractCode ?? "").trim() || null;
+    // Số hợp đồng để trống + có Mã hợp đồng (từ OneBSS, nhập tay) -> tự ghép
+    // {contractCode}_{transactionCode}; vẫn ưu tiên Số hợp đồng nếu nhập tay.
+    const contractNumber =
+      (data.contractNumber ?? "").trim() || (contractCode ? `${contractCode}_${data.transactionCode}` : null);
+
     const id = `HD-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await run(
       `INSERT INTO contracts (
@@ -526,9 +538,9 @@ export class ContractService {
         deployment_status, payment_status, document_status, has_revenue,
         lead_id, territory_id, referred_by_ctv_id,
         am_staff, service_group, service_name, package_name, payment_method,
-        customer_id, tax_code, contract_number, signed_date, collected_amount, term_months,
+        customer_id, tax_code, contract_number, contract_code, signed_date, collected_amount, term_months,
         prepaid_months, channel_source_id, contract_template
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         data.transactionCode,
@@ -550,7 +562,8 @@ export class ContractService {
         paymentMethod,
         customerId,
         taxCode,
-        data.contractNumber ?? null,
+        contractNumber,
+        contractCode,
         data.signedDate ?? null,
         0,
         termMonths,
@@ -815,7 +828,14 @@ export class ContractService {
         nextPrepaidMonths = currentPrepaid;
       }
     }
-    const nextContractNumber = patch.contractNumber !== undefined ? patch.contractNumber : current.contract_number;
+    const nextContractCode =
+      patch.contractCode !== undefined ? (patch.contractCode ?? "").trim() || null : current.contract_code;
+    // Số hợp đồng nhập tay vẫn ưu tiên; để trống + có Mã hợp đồng -> tự ghép lại.
+    const nextContractNumber =
+      patch.contractNumber !== undefined
+        ? (patch.contractNumber ?? "").trim() ||
+          (nextContractCode ? `${nextContractCode}_${current.transaction_code}` : null)
+        : current.contract_number;
     const nextSignedDate = patch.signedDate !== undefined ? patch.signedDate : current.signed_date;
 
     // T10 (STT 11): nếu có đụng tới mẫu hợp đồng thì phải là mẫu hợp lệ trong
@@ -933,6 +953,7 @@ export class ContractService {
             unitPrice: amount,
             amount,
             termMonths: nextTermMonths ?? null,
+            paymentType: null,
             startDate: null,
             note: "Tách tự động từ đơn cũ",
           },
@@ -957,6 +978,7 @@ export class ContractService {
         customer_id = ?,
         tax_code = ?,
         contract_number = ?,
+        contract_code = ?,
         signed_date = ?,
         term_months = ?,
         prepaid_months = ?,
@@ -978,6 +1000,7 @@ export class ContractService {
         customerId,
         taxCode,
         nextContractNumber,
+        nextContractCode,
         nextSignedDate,
         nextTermMonths,
         nextPrepaidMonths,

@@ -158,18 +158,44 @@ test("service name falls back to package name then a default; AM of the order wi
   assert.equal(b.staff_name, "AM Khách");
 });
 
-test("order without term defaults to 12 months; without signed date uses creation day", async () => {
+test("prepaid order without term defaults to 12 months; without signed date uses creation day", async () => {
   const customerId = await insertCustomer(`KH Default ${uid()}`);
-  await createOrder(customerId, { subscriberCodes: ["TB-D1"], termMonths: null });
+  await createOrder(customerId, {
+    subscriberCodes: ["TB-D1"],
+    termMonths: null,
+    paymentMethod: "Trả trước",
+    prepaidMonths: 12,
+  });
   const [withSigned] = await servicesOf(customerId);
   assert.equal(withSigned.start_date, "2026-03-10");
   assert.equal(withSigned.expiration_date, "2027-03-10");
 
   const otherCustomer = await insertCustomer(`KH NoDate ${uid()}`);
-  await createOrder(otherCustomer, { subscriberCodes: ["TB-D2"], signedDate: null, termMonths: null });
+  await createOrder(otherCustomer, {
+    subscriberCodes: ["TB-D2"],
+    signedDate: null,
+    termMonths: null,
+    paymentMethod: "Trả trước",
+    prepaidMonths: 12,
+  });
   const [noDate] = await servicesOf(otherCustomer);
   assert.match(noDate.start_date, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(noDate.expiration_date, addMonthsIso(noDate.start_date, 12));
+});
+
+test("non-prepaid order without term has no real fixed term (no fake 12-month expiration)", async () => {
+  // "Trả hàng tháng"/"Theo giá trị hợp đồng" (vd VNPT Invoice) không có thời
+  // hạn cố định — không được ép báo "sắp hết hạn" sau đúng 1 năm nếu AM không
+  // tự nhập thời hạn.
+  const customerId = await insertCustomer(`KH NoTerm ${uid()}`);
+  await createOrder(customerId, {
+    subscriberCodes: ["TB-D3"],
+    termMonths: null,
+    paymentMethod: "Trả hàng tháng",
+  });
+  const [row] = await servicesOf(customerId);
+  assert.equal(row.start_date, "2026-03-10");
+  assert.equal(row.expiration_date, addMonthsIso("2026-03-10", 120));
 });
 
 test("end of month term math is applied to generated services", async () => {
@@ -233,7 +259,7 @@ test("changing term, signed date or order fields re-syncs generated services", a
   assert.equal(row.payment_type, "Trả trước");
 });
 
-test("a subscriber code already on the customer is updated and linked, not duplicated", async () => {
+test("a subscriber code already on the customer is updated and linked, not duplicated — new order renews it starting right after the old expiration", async () => {
   const customerId = await insertCustomer(`KH Existing ${uid()}`);
   const manual = await serviceService.create({
     customerId,
@@ -252,8 +278,10 @@ test("a subscriber code already on the customer is updated and linked, not dupli
   const reused = rows.find((r: any) => r.service_code === "TB-2");
   assert.equal(reused.id, manual.id);
   assert.equal(reused.contract_id, order.id);
-  assert.equal(reused.start_date, "2026-03-10");
-  assert.equal(reused.expiration_date, "2026-09-10");
+  // Gia hạn trùng mã thuê bao: ngày bắt đầu nối tiếp ngay sau ngày kết thúc cũ
+  // (2025-12-31 + 1 ngày), không lấy ngày ký đơn hàng (2026-03-10).
+  assert.equal(reused.start_date, "2026-01-01");
+  assert.equal(reused.expiration_date, "2026-07-01");
 });
 
 test("changing the customer of an order moves generated services and refreshes both summaries", async () => {
@@ -295,13 +323,13 @@ test("moving an order onto a customer that already has the code keeps a single r
   assert.equal(rows[0].contract_id, order.id);
 });
 
-test("services generated from an order cannot be edited or deleted by hand", async () => {
+test("services generated from an order cannot be edited or deleted by hand, except their dates", async () => {
   const customerId = await insertCustomer(`KH Locked ${uid()}`);
   const order = await createOrder(customerId, { subscriberCodes: ["TB-L"] });
   const [row] = await servicesOf(customerId);
 
   await assert.rejects(
-    () => serviceService.update(row.id, { expirationDate: "2030-01-01" }),
+    () => serviceService.update(row.id, { packageName: "Gói khác" }),
     (err: unknown) =>
       err instanceof ServiceServiceError &&
       err.status === 400 &&
@@ -312,6 +340,14 @@ test("services generated from an order cannot be edited or deleted by hand", asy
     (err: unknown) => err instanceof ServiceServiceError && err.status === 400
   );
   assert.equal((await servicesOf(customerId)).length, 1);
+
+  // Ngoại lệ: chỉnh riêng ngày nghiệm thu thực tế vẫn cho phép dù dịch vụ sinh từ đơn hàng.
+  const updated = await serviceService.update(row.id, {
+    startDate: "2026-03-15",
+    expirationDate: "2026-09-15",
+  });
+  assert.equal(updated.startDate, "2026-03-15");
+  assert.equal(updated.expirationDate, "2026-09-15");
 });
 
 test("backfill creates services for existing orders once and is idempotent", async () => {
@@ -334,7 +370,9 @@ test("backfill creates services for existing orders once and is idempotent", asy
   const first = await servicesOf(customerId);
   assert.equal(first.length, 2);
   assert.equal(first[0].start_date, "2026-02-01");
-  assert.equal(first[0].expiration_date, "2027-02-01");
+  // Đơn không có payment_method (dữ liệu cũ/thiếu) không được coi là "Trả
+  // trước" -> không ép mốc 12 tháng, dùng mốc không có thời hạn cố định.
+  assert.equal(first[0].expiration_date, addMonthsIso("2026-02-01", 120));
   assert.equal(first[0].service_name, "Chữ ký số");
   assert.equal((await query<any>("SELECT id FROM services WHERE service_code = 'BF-9'")).length, 0);
 
@@ -345,4 +383,56 @@ test("backfill creates services for existing orders once and is idempotent", asy
     first.map((r: any) => r.id)
   );
   assert.equal((await customerSummary(customerId)).services, "Chữ ký số");
+});
+
+test("per-line payment type/term override lets one order mix a prepaid line and a no-fixed-term line", async () => {
+  const customerId = await insertCustomer(`KH LinePayment ${uid()}`);
+  const suffix = uid();
+
+  const order = await contractService.create({
+    transactionCode: `GD-LINE-${suffix}`,
+    channel: "Trực tiếp",
+    customerId,
+    signedDate: "2026-03-10",
+    amStaff: SYNC_DEFAULT_AM,
+    paymentMethod: "Trả hàng tháng",
+    contractTemplate: "hoa_don_dien_tu",
+    items: [
+      {
+        lineType: "service",
+        serviceGroup: "CNTT",
+        serviceName: "VNPT Invoice",
+        subscriberCode: `TB-INV-${suffix}`,
+        unitPrice: 100000,
+        paymentType: null,
+      },
+      {
+        lineType: "service",
+        serviceGroup: "BRCĐ",
+        serviceName: "Internet Fiber",
+        subscriberCode: `TB-FIBER-${suffix}`,
+        unitPrice: 300000,
+        paymentType: "Trả trước",
+        termMonths: 6,
+      },
+    ],
+  } as any);
+
+  const services = await servicesOf(customerId);
+  const invoiceLine = services.find((s: any) => s.service_code === `TB-INV-${suffix}`);
+  const fiberLine = services.find((s: any) => s.service_code === `TB-FIBER-${suffix}`);
+  assert.ok(invoiceLine);
+  assert.ok(fiberLine);
+
+  // Dòng không khai báo hình thức riêng -> dùng hình thức chung của đơn
+  // ("Trả hàng tháng") -> không có thời hạn cố định, dùng mốc rất xa.
+  assert.equal(invoiceLine.payment_type, "Trả hàng tháng");
+  assert.equal(invoiceLine.expiration_date, addMonthsIso("2026-03-10", 120));
+
+  // Dòng khai báo riêng "Trả trước" 6 tháng -> dùng đúng thời hạn của dòng đó,
+  // không bị ảnh hưởng bởi hình thức "Trả hàng tháng" của cả đơn.
+  assert.equal(fiberLine.payment_type, "Trả trước");
+  assert.equal(fiberLine.expiration_date, addMonthsIso("2026-03-10", 6));
+
+  void order;
 });
