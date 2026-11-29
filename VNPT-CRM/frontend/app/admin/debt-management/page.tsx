@@ -13,6 +13,7 @@ import {
   deleteDebtsByMonth,
   getDebts,
   importDebtsExcel,
+  ImportDebtsResult,
 } from "@/lib/api/debts.api";
 import { getStaff } from "@/lib/api/staff.api";
 import { formatMoney } from "@/lib/money";
@@ -52,6 +53,7 @@ export default function DebtManagementPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [monthToDelete, setMonthToDelete] = useState("");
   const [deletingMonth, setDeletingMonth] = useState(false);
+  const [importResult, setImportResult] = useState<ImportDebtsResult | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -84,11 +86,10 @@ export default function DebtManagementPage() {
   async function handleFileSelected(file: File) {
     const month = new Date().toISOString().slice(0, 7);
     setImporting(true);
+    setImportResult(null);
     try {
       const result = await importDebtsExcel(file, month);
-      alert(
-        `Import thành công: ${result.importedCount}/${result.totalProcessed} dòng. Bỏ qua ${result.skippedCount} dòng lỗi.`
-      );
+      setImportResult(result);
       await loadDebts();
     } catch (err) {
       alert(
@@ -348,6 +349,39 @@ export default function DebtManagementPage() {
           </div>
         )}
       </div>
+
+      {importResult && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs ${
+            importResult.errors.length > 0
+              ? "border-amber-200 bg-amber-50 text-amber-800"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold">
+              Import {importResult.sheetName}: {importResult.importedCount}/{importResult.totalProcessed} dòng
+              thành công, bỏ qua {importResult.skippedCount} dòng lỗi.
+              {importResult.replacedCount > 0 &&
+                ` Đã thay thế ${importResult.replacedCount} bản ghi cũ của tháng này.`}
+            </p>
+            <button
+              onClick={() => setImportResult(null)}
+              className="shrink-0 rounded p-0.5 hover:bg-black/5"
+              aria-label="Đóng"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {importResult.errors.length > 0 && (
+            <ul className="mt-2 max-h-40 list-disc space-y-0.5 overflow-y-auto pl-4">
+              {importResult.errors.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
