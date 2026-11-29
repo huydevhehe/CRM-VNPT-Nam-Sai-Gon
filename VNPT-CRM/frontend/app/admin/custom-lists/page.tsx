@@ -163,7 +163,7 @@ export default function CustomListsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-bold text-slate-900">Danh mục tùy biến</h1>
+        <h1 className="text-lg font-bold text-slate-900">Sản phẩm / Dịch vụ</h1>
         <p className="mt-1 text-sm text-slate-500">
           Nơi Admin tự thêm/sửa các danh sách lựa chọn dùng ở nơi khác trong hệ thống — không cần
           dev sửa code. Hiện tại chỉ đúng 1 danh mục{" "}

@@ -205,7 +205,7 @@ export default function ServicesPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900">
-            Dịch vụ & Cảnh báo hết hạn
+            Cảnh báo & Nhắc hẹn
           </h2>
           <p className="text-xs text-slate-500">
             Theo dõi thuê bao sắp hết hạn để kịp liên hệ gia hạn
