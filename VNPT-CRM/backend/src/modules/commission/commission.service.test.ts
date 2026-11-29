@@ -433,3 +433,73 @@ test("summary counts distinct customers and sums paid", async () => {
   assert.equal(group!.totalCustomerPaid, totalCustomerPaid);
   assert.equal(group!.totalCommission, totalCommission);
 });
+
+test("remove deletes a commission row and throws not found afterwards", async () => {
+  const service = new CommissionService();
+  const suffix = `${Date.now()}-remove`;
+  const ctv = await createTestCtv(suffix);
+  await createTestContract({
+    id: `CT-REMOVE-${suffix}`,
+    transactionCode: `TX-REMOVE-${suffix}`,
+    customerName: `KH remove ${suffix}`,
+    totalValue: 1_000_000,
+    referredByCtvId: ctv.id,
+  });
+
+  const created = await service.createForContract({
+    id: `CT-REMOVE-${suffix}`,
+    transaction_code: `TX-REMOVE-${suffix}`,
+    total_value: 1_000_000,
+    referred_by_ctv_id: ctv.id,
+  });
+  assert.ok(created);
+
+  await service.remove(created!.id);
+
+  const rows = await query<{ id: string }>("SELECT id FROM commissions WHERE id = ?", [created!.id]);
+  assert.equal(rows.length, 0);
+
+  await assert.rejects(() => service.remove(created!.id), /Không tìm thấy Hoa hồng/);
+});
+
+test("getAll exposes amStaff, channel and channelSourceName from the linked order", async () => {
+  const service = new CommissionService();
+  const suffix = `${Date.now()}-channel`;
+  const ctv = await createTestCtv(suffix);
+  const contractId = `CT-CHANNEL-${suffix}`;
+
+  await run(
+    `INSERT INTO contracts (
+      id, transaction_code, customer_name, subscriber_codes, total_value, channel,
+      referred_by_ctv_id, am_staff, collected_amount
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      contractId,
+      `TX-CHANNEL-${suffix}`,
+      `KH channel ${suffix}`,
+      JSON.stringify(["TB-TEST"]),
+      1_000_000,
+      "CTV giới thiệu",
+      ctv.id,
+      "AM Channel Test",
+      0,
+    ]
+  );
+
+  const created = await service.createForContract({
+    id: contractId,
+    transaction_code: `TX-CHANNEL-${suffix}`,
+    total_value: 1_000_000,
+    referred_by_ctv_id: ctv.id,
+    am_staff: "AM Channel Test",
+  });
+  assert.ok(created);
+
+  const all = await service.getAll();
+  const row = all.find((r) => r.id === created!.id);
+  assert.ok(row);
+  assert.equal(row!.amStaff, "AM Channel Test");
+  assert.equal(row!.channel, "CTV giới thiệu");
+  // Kênh CTV không có dòng trong channel_sources -> dùng tên CTV làm chi tiết kênh.
+  assert.equal(row!.channelSourceName, ctv.name);
+});

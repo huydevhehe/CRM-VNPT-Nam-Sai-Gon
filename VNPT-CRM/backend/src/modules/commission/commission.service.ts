@@ -31,6 +31,8 @@ export interface CommissionJoinedRow extends CommissionRow {
   c_customer_name: string | null;
   c_collected_amount: number | null;
   c_am_staff: string | null;
+  c_channel: string | null;
+  c_channel_source_name: string | null;
   u_name: string | null;
   u_referral_code: string | null;
 }
@@ -50,6 +52,12 @@ export interface CommissionRecordDto {
   referrerName: string | null;
   referrerCode: string | null;
   customerName: string | null;
+  /** AM phát triển của đơn hàng gắn với dòng hoa hồng này (nếu có). */
+  amStaff: string | null;
+  /** Kênh phát triển của đơn hàng (Online/CTV giới thiệu/Đối tác/...), giống nguyên tắc ở màn Đơn hàng. */
+  channel: string | null;
+  /** Chi tiết kênh: tên nguồn Online/Đối tác (channel_sources), hoặc tên CTV (dùng referrerName khi channel = CTV). */
+  channelSourceName: string | null;
   /** "Khách đã chi" tự tính từ contracts.collected_amount; null nếu không gắn đơn hàng nào. */
   customerPaidAuto: number | null;
   /** Admin ghi đè; null = dùng số tự tính. */
@@ -100,6 +108,8 @@ const COMMISSION_JOIN_SELECT = `
     c.customer_name AS c_customer_name,
     c.collected_amount AS c_collected_amount,
     c.am_staff AS c_am_staff,
+    c.channel AS c_channel,
+    cs.name AS c_channel_source_name,
     u.name AS u_name,
     u.referral_code AS u_referral_code
   FROM commissions cm
@@ -107,6 +117,7 @@ const COMMISSION_JOIN_SELECT = `
     (cm.contract_id IS NOT NULL AND c.id = cm.contract_id)
     OR (cm.contract_id IS NULL AND c.transaction_code = cm.transaction_code)
   )
+  LEFT JOIN channel_sources cs ON cs.id = c.channel_source_id
   LEFT JOIN users u ON u.id = cm.ctv_id
 `;
 
@@ -144,6 +155,11 @@ function toCommissionRecord(row: CommissionJoinedRow): CommissionRecordDto {
     referrerName,
     referrerCode: row.u_referral_code ?? null,
     customerName: row.c_customer_name ?? null,
+    amStaff: row.c_am_staff ?? null,
+    channel: row.c_channel ?? null,
+    // Kênh CTV giới thiệu không có dòng trong channel_sources — dùng luôn tên
+    // CTV (referrerName) làm chi tiết kênh, giống cách hiển thị ở Đơn hàng.
+    channelSourceName: row.c_channel_source_name ?? (row.u_name ?? null),
     customerPaidAuto,
     customerPaidOverride,
     customerPaid: customerPaidOverride ?? customerPaidAuto,
@@ -467,5 +483,14 @@ export class CommissionService {
     );
 
     return (await this.getJoinedById(id))!;
+  }
+
+  /** Xóa 1 dòng hoa hồng (vd dữ liệu nháp/seed cũ không còn cần). Chỉ Admin — kiểm tra ở controller. */
+  async remove(id: string): Promise<void> {
+    const existing = await query<CommissionRow>("SELECT id FROM commissions WHERE id = ?", [id]);
+    if (!existing.length) {
+      throw new Error("Không tìm thấy Hoa hồng");
+    }
+    await run("DELETE FROM commissions WHERE id = ?", [id]);
   }
 }

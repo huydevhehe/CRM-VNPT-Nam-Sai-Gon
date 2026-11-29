@@ -45,3 +45,7 @@ export function updateCommissionPayout(
     body: JSON.stringify(input),
   });
 }
+
+export function deleteCommission(id: string): Promise<void> {
+  return apiFetch<void>(`/commissions/${id}`, { method: "DELETE" });
+}
