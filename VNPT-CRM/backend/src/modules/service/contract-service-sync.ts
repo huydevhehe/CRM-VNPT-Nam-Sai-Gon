@@ -1,8 +1,17 @@
 import { query, run } from "../../database/db.js";
 import { todayVn } from "../../utils/date-vn.js";
+import { PREPAID_PAYMENT_METHOD } from "../../constants/org.js";
 import { refreshCustomerSummary, type ServiceDb } from "./service.service.js";
 
 export const DEFAULT_TERM_MONTHS = 12;
+/**
+ * Dịch vụ KHÔNG trả trước (vd "Trả hàng tháng"/"Theo giá trị hợp đồng" — ví dụ
+ * VNPT Invoice) không có thời hạn cố định thật sự; cột `expiration_date` vẫn
+ * NOT NULL nên không để trống được, nhưng không được ép mốc 12 tháng (khiến
+ * dịch vụ bị báo "sắp hết hạn" sai) khi AM không tự nhập thời hạn — dùng mốc
+ * rất xa (10 năm) để không bao giờ lọt vào cửa sổ "sắp hết hạn" (30 ngày).
+ */
+export const NO_FIXED_TERM_MONTHS = 120;
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
 const VN_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
@@ -46,6 +55,13 @@ export function addMonthsIso(isoDate: string, months: number): string {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
+/** Cộng `days` ngày vào ngày YYYY-MM-DD. */
+export function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
 interface ContractForSync {
   id: string;
   subscriber_codes: string;
@@ -76,6 +92,7 @@ interface ExistingService {
   package_name: string | null;
   payment_type: string | null;
   staff_name: string | null;
+  expiration_date: string | null;
 }
 
 interface ServiceLineItem {
@@ -84,6 +101,8 @@ interface ServiceLineItem {
   service_name: string | null;
   service_group: string | null;
   package_name: string | null;
+  term_months: number | null;
+  payment_type: string | null;
 }
 
 function parseCodes(raw: string): string[] {
@@ -143,7 +162,7 @@ export async function syncServicesFromContract(
   // dùng lại đúng cách cũ (subscriber_codes + các cột tóm tắt của đơn).
   const itemRows = customer
     ? await db.query<ServiceLineItem>(
-        `SELECT id, subscriber_code, service_name, service_group, package_name
+        `SELECT id, subscriber_code, service_name, service_group, package_name, term_months, payment_type
          FROM contract_items WHERE contract_id = ? AND line_type = 'service' ORDER BY line_no`,
         [contractId]
       )
@@ -154,6 +173,9 @@ export async function syncServicesFromContract(
     serviceName: string | null;
     serviceGroup: string | null;
     packageName: string | null;
+    /** Hình thức/thời hạn riêng của dòng — để trống thì dùng chung của cả đơn. */
+    termMonths: number | null;
+    paymentType: string | null;
   }
 
   const lines: LineSource[] = itemRows.length
@@ -164,21 +186,20 @@ export async function syncServicesFromContract(
           serviceName: i.service_name ?? null,
           serviceGroup: i.service_group ?? null,
           packageName: i.package_name ?? null,
+          termMonths: i.term_months ?? null,
+          paymentType: i.payment_type ?? null,
         }))
     : (customer ? parseCodes(contract.subscriber_codes) : []).map((code) => ({
         code,
         serviceName: null,
         serviceGroup: null,
         packageName: null,
+        termMonths: null,
+        paymentType: null,
       }));
 
   const startDate =
     normalizeDateIso(contract.signed_date) ?? normalizeDateIso(contract.created_date) ?? todayVn();
-  const term =
-    Number.isInteger(Number(contract.term_months)) && Number(contract.term_months) > 0
-      ? Number(contract.term_months)
-      : DEFAULT_TERM_MONTHS;
-  const endDate = addMonthsIso(startDate, term);
 
   const kept = new Set<string>();
 
@@ -191,10 +212,38 @@ export async function syncServicesFromContract(
 
     for (const line of lines) {
       const code = line.code;
+      // Đã có ở đúng đơn này (đang sửa lại đơn, không phải gia hạn) thì ưu tiên
+      // khớp trước — không được đẩy ngày bắt đầu tới mỗi lần lưu lại đơn.
+      const sameContractExisting = linked.find(
+        (s) => s.customer_id === customer.id && s.service_code === code && !kept.has(s.id)
+      );
+      const otherExistingAtCustomer = atCustomer.find((s) => s.service_code === code && !kept.has(s.id));
       const target =
-        linked.find((s) => s.customer_id === customer.id && s.service_code === code && !kept.has(s.id)) ??
-        atCustomer.find((s) => s.service_code === code && !kept.has(s.id)) ??
+        sameContractExisting ??
+        otherExistingAtCustomer ??
         linked.find((s) => s.service_code === code && !kept.has(s.id));
+
+      // Gia hạn trùng mã thuê bao (đơn mới, khác đơn cũ) với dịch vụ cũ đã có
+      // ngày kết thúc: ngày bắt đầu kỳ mới nối tiếp ngay sau ngày kết thúc cũ,
+      // không lấy ngày ký/tạo đơn hàng.
+      const renewalPrior = !sameContractExisting ? otherExistingAtCustomer : null;
+      const lineStartDate =
+        renewalPrior?.expiration_date ? addDaysIso(renewalPrior.expiration_date, 1) : startDate;
+
+      // Hình thức/thời hạn: dòng có giá trị riêng thì ưu tiên, không thì dùng
+      // chung của cả đơn. Chỉ ép mặc định 12 tháng cho "Trả trước" (luôn có
+      // thời hạn thật); các hình thức khác (vd VNPT Invoice) không có thời hạn
+      // cố định — không nhập tay thì dùng mốc rất xa, không ép 12 tháng.
+      const linePaymentType = line.paymentType || contract.payment_method || null;
+      const lineFallbackTerm =
+        linePaymentType === PREPAID_PAYMENT_METHOD ? DEFAULT_TERM_MONTHS : NO_FIXED_TERM_MONTHS;
+      const lineTermMonths =
+        Number.isInteger(line.termMonths) && (line.termMonths as number) > 0
+          ? (line.termMonths as number)
+          : Number.isInteger(Number(contract.term_months)) && Number(contract.term_months) > 0
+            ? Number(contract.term_months)
+            : lineFallbackTerm;
+      const lineEndDate = addMonthsIso(lineStartDate, lineTermMonths);
 
       const serviceName =
         line.serviceName?.trim() ||
@@ -210,7 +259,7 @@ export async function syncServicesFromContract(
         "";
       const serviceGroup = line.serviceGroup || contract.service_group || target?.service_group || null;
       const packageName = line.packageName || contract.package_name || target?.package_name || null;
-      const paymentType = contract.payment_method || target?.payment_type || null;
+      const paymentType = linePaymentType || target?.payment_type || null;
 
       if (target) {
         await db.run(
@@ -227,8 +276,8 @@ export async function syncServicesFromContract(
             packageName,
             paymentType,
             staffName,
-            startDate,
-            endDate,
+            lineStartDate,
+            lineEndDate,
             contractId,
             target.id,
           ]
@@ -246,8 +295,8 @@ export async function syncServicesFromContract(
             customer.name,
             serviceName,
             code,
-            startDate,
-            endDate,
+            lineStartDate,
+            lineEndDate,
             staffName,
             customer.id,
             serviceGroup,

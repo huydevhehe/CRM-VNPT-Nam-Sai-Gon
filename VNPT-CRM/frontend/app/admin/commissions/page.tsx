@@ -2,10 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ShieldAlert, ArrowDownLeft, ArrowUpRight, Clock, AlertTriangle, Edit3, Wallet, X } from "lucide-react";
+import { ShieldAlert, ArrowDownLeft, ArrowUpRight, Clock, AlertTriangle, Edit3, Wallet, Trash2, X } from "lucide-react";
 import KpiCard from "@/components/admin/shared/KpiCard";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
 import StatusSelect from "@/components/admin/shared/StatusSelect";
+import ConfirmDeleteDialog from "@/components/admin/shared/ConfirmDeleteDialog";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   getCommissions,
@@ -13,6 +14,7 @@ import {
   updateCommissionStatus,
   updateCommissionAmount,
   updateCommissionPayout,
+  deleteCommission,
 } from "@/lib/api/commissions.api";
 import { CommissionRecord, ReferrerSummaryRecord } from "@/lib/crm/types/crm.types";
 import { TableFilter } from "@/lib/table-filters";
@@ -87,6 +89,26 @@ export default function CommissionsPage() {
   const [payoutDateInput, setPayoutDateInput] = useState<string>("");
   const [payoutError, setPayoutError] = useState<string | null>(null);
   const [payoutSaving, setPayoutSaving] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<CommissionRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteCommission(deleteTarget.id);
+      setData((prev) => prev.filter((row) => row.id !== deleteTarget.id));
+      setDeleteTarget(null);
+      reloadSummary();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Không thể xóa hoa hồng");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // Tổng hợp từ chính dữ liệu bảng (không dùng số cứng).
   const totals = data.reduce(
@@ -231,9 +253,9 @@ export default function CommissionsPage() {
     };
   }, []);
 
-  // Thứ tự cột theo Global Constraints đợt 4: Mã giao dịch → Người giới thiệu →
-  // Khách hàng → Loại → Khách đã chi → Hoa hồng phải chi → Đã chi hoa hồng →
-  // Còn lại → Trạng thái → Ngày.
+  // Thứ tự cột theo feedback mới nhất: Mã giao dịch → Khách hàng → AM phát
+  // triển → Kênh phát triển (lấy từ đơn hàng, giống nguyên tắc màn Đơn hàng) →
+  // Hoa hồng nhận → Trạng thái nhận → Hoa hồng chi → Trạng thái chi.
   const columns: Column<CommissionRecord>[] = [
     {
       header: "Mã giao dịch",
@@ -253,6 +275,11 @@ export default function CommissionsPage() {
         ),
     },
     {
+      header: "Khách hàng",
+      accessorKey: "customerName",
+      cell: (item) => <span className="text-slate-700">{item.customerName ?? "—"}</span>,
+    },
+    {
       header: "Người giới thiệu",
       accessorKey: "referrerName",
       cell: (item) => (
@@ -265,9 +292,21 @@ export default function CommissionsPage() {
       ),
     },
     {
-      header: "Khách hàng",
-      accessorKey: "customerName",
-      cell: (item) => <span className="text-slate-700">{item.customerName ?? "—"}</span>,
+      header: "AM phát triển",
+      accessorKey: "amStaff",
+      cell: (item) => <span className="text-slate-700">{item.amStaff ?? "—"}</span>,
+    },
+    {
+      header: "Kênh phát triển",
+      accessorKey: "channel",
+      cell: (item) => (
+        <div>
+          <span className="text-slate-700">{item.channel || "—"}</span>
+          {item.channelSourceName && (
+            <p className="text-[11px] text-slate-400">{item.channelSourceName}</p>
+          )}
+        </div>
+      ),
     },
     {
       header: "Loại",
@@ -309,34 +348,7 @@ export default function CommissionsPage() {
       ),
     },
     {
-      header: "Đã chi",
-      accessorKey: "paidOutAmount",
-      cell: (item) => (
-        <div title="Đã chi (trước đây gọi là “Đã chi hoa hồng”)">
-          <span className="font-semibold text-slate-800">{formatMoney(item.paidOutAmount)}</span>
-          {item.paidOutDate && (
-            <p className="text-[11px] text-slate-400">{item.paidOutDate}</p>
-          )}
-          <div className="mt-0.5">
-            <PayoutStateBadge item={item} />
-          </div>
-        </div>
-      ),
-    },
-    {
-      header: "Còn lại",
-      accessorKey: "remaining",
-      cell: (item) => (
-        <div title="Còn lại = Hoa hồng nhận − Đã chi">
-          <span className={`font-bold ${item.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>
-            {formatMoney(item.remaining)}
-          </span>
-          <p className="text-[10px] text-slate-400">= nhận − đã chi</p>
-        </div>
-      ),
-    },
-    {
-      header: "Trạng thái",
+      header: "Trạng thái nhận",
       accessorKey: "status",
       cell: (item) => (
         <StatusSelect
@@ -349,6 +361,33 @@ export default function CommissionsPage() {
             );
           }}
         />
+      ),
+    },
+    {
+      header: "Hoa hồng chi",
+      accessorKey: "paidOutAmount",
+      cell: (item) => (
+        <div title="Đã chi (trước đây gọi là “Đã chi hoa hồng”)">
+          <span className="font-semibold text-slate-800">{formatMoney(item.paidOutAmount)}</span>
+          {item.paidOutDate && (
+            <p className="text-[11px] text-slate-400">{item.paidOutDate}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: "Trạng thái chi",
+      accessorKey: "remaining",
+      cell: (item) => (
+        <div>
+          <PayoutStateBadge item={item} />
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            Còn lại:{" "}
+            <span className={item.remaining < 0 ? "text-rose-600" : "text-emerald-700"}>
+              {formatMoney(item.remaining)}
+            </span>
+          </p>
+        </div>
       ),
     },
     {
@@ -376,6 +415,14 @@ export default function CommissionsPage() {
                 >
                   <Wallet className="h-3 w-3" />
                   Chi hoa hồng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(item)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Xóa
                 </button>
               </div>
             ),
@@ -740,6 +787,27 @@ export default function CommissionsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title="Xóa hoa hồng"
+        description={
+          deleteTarget ? (
+            <>
+              Xóa dòng hoa hồng mã giao dịch{" "}
+              <strong className="font-mono">{deleteTarget.transactionCode}</strong> của{" "}
+              <strong>{deleteTarget.referrerName ?? deleteTarget.recipientName}</strong>?
+            </>
+          ) : null
+        }
+        loading={deleting}
+        error={deleteError}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+      />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { query, run, transaction } from "../../database/db.js";
-import { CUSTOMER_GROUPS, LEAD_CHANNELS, ROLES, USER_STATUS } from "../../constants/org.js";
+import { CUSTOMER_GROUPS, ROLES, USER_STATUS } from "../../constants/org.js";
 import { normalizeTaxCode } from "../../utils/tax-code.js";
 import { validateChannelDetail, ChannelSourceError } from "../channel-source/channel-source.service.js";
+import { ChannelGroupService } from "../channel-group/channel-group.service.js";
 import fs from "fs";
 import path from "path";
 import { config } from "../../config/index.js";
@@ -13,13 +14,14 @@ const GROUP_LABEL: Record<string, string> = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const channelGroupService = new ChannelGroupService();
 
 function isValidEmail(email: unknown): boolean {
   return typeof email === "string" && EMAIL_PATTERN.test(email);
 }
 
-function isValidChannel(channel: unknown): boolean {
-  return typeof channel === "string" && (LEAD_CHANNELS as readonly string[]).includes(channel);
+async function isValidChannel(channel: unknown): Promise<boolean> {
+  return typeof channel === "string" && (await channelGroupService.isActiveName(channel));
 }
 
 export interface BatchCustomerItem {
@@ -199,13 +201,19 @@ export class CustomerService {
       representativeIdNumber?: string;
       representativeIdIssuedAt?: string;
       representativeIdIssuedPlace?: string;
+      documentType?: string;
+      identityIssuedAt?: string;
+      identityIssuedPlace?: string;
+      identityExpiry?: string;
+      dateOfBirth?: string;
+      paymentCode?: string;
     },
     operator?: CustomerOperator
   ) {
     if (!isValidGroup(data.customerGroup)) {
       throw new CustomerServiceError("Nhóm khách hàng không hợp lệ", 400);
     }
-    if (data.salesChannel && !isValidChannel(data.salesChannel)) {
+    if (data.salesChannel && !(await isValidChannel(data.salesChannel))) {
       throw new CustomerServiceError("Kênh bán không hợp lệ", 400);
     }
     if (data.contactEmail && !isValidEmail(data.contactEmail)) {
@@ -264,8 +272,9 @@ export class CustomerService {
         handover_batch, handover_date, territory_id, customer_code, status, team_id, sales_channel,
         contact_name, contact_email, contact_title, billing_name, billing_phone, billing_email, note, referred_by_ctv_id,
         channel_source_id, representative_name, representative_title, representative_id_number,
-        representative_id_issued_at, representative_id_issued_place
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        representative_id_issued_at, representative_id_issued_place,
+        document_type, identity_issued_at, identity_issued_place, identity_expiry, date_of_birth, payment_code
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         data.name,
@@ -298,6 +307,12 @@ export class CustomerService {
         data.representativeIdNumber || null,
         data.representativeIdIssuedAt || null,
         data.representativeIdIssuedPlace || null,
+        data.documentType || null,
+        data.identityIssuedAt || null,
+        data.identityIssuedPlace || null,
+        data.identityExpiry || null,
+        data.dateOfBirth || null,
+        data.paymentCode || null,
       ]
     );
 
@@ -406,12 +421,18 @@ export class CustomerService {
       representativeIdNumber: "representative_id_number",
       representativeIdIssuedAt: "representative_id_issued_at",
       representativeIdIssuedPlace: "representative_id_issued_place",
+      documentType: "document_type",
+      identityIssuedAt: "identity_issued_at",
+      identityIssuedPlace: "identity_issued_place",
+      identityExpiry: "identity_expiry",
+      dateOfBirth: "date_of_birth",
+      paymentCode: "payment_code",
     };
 
     if (patch.customerGroup !== undefined && !isValidGroup(patch.customerGroup)) {
       throw new CustomerServiceError("Nhóm khách hàng không hợp lệ", 400);
     }
-    if (patch.salesChannel !== undefined && patch.salesChannel && !isValidChannel(patch.salesChannel)) {
+    if (patch.salesChannel !== undefined && patch.salesChannel && !(await isValidChannel(patch.salesChannel))) {
       throw new CustomerServiceError("Kênh bán không hợp lệ", 400);
     }
     if (patch.contactEmail !== undefined && patch.contactEmail && !isValidEmail(patch.contactEmail)) {

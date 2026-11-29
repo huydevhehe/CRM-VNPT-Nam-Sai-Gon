@@ -323,7 +323,14 @@ export class ServiceService {
     }
     const existing = existingRows[0];
     if (existing.contract_id) {
-      throw new ServiceServiceError(contractLinkedMessage(existing), 400);
+      // Dịch vụ sinh từ đơn hàng vẫn khóa sửa hầu hết các trường (đồng bộ với
+      // đơn hàng), nhưng cho phép chỉnh riêng ngày bắt đầu/kết thúc — ngày
+      // nghiệm thu thực tế triển khai xong thường trễ hơn ngày tạo đơn hàng.
+      const patchedKeys = Object.keys(patch) as (keyof CreateServiceInput)[];
+      const onlyDates = patchedKeys.every((k) => k === "startDate" || k === "expirationDate");
+      if (!onlyDates) {
+        throw new ServiceServiceError(contractLinkedMessage(existing), 400);
+      }
     }
 
     if (scope !== null) {

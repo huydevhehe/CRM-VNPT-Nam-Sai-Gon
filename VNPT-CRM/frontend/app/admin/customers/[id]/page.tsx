@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -18,6 +18,7 @@ import {
   Banknote,
   Hourglass,
   FileText,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import StatusBadge from "@/components/admin/shared/StatusBadge";
@@ -35,7 +36,7 @@ import { getTerritories } from "@/lib/api/territories.api";
 import { getCustomerTeams, CustomerTeamRecord } from "@/lib/api/customer-teams.api";
 import { getContracts } from "@/lib/api/contracts.api";
 import { ContractRecord } from "@/lib/crm/types/crm.types";
-import { CUSTOMER_GROUP_LABEL } from "@/lib/crm/constants/org.constants";
+import { CUSTOMER_GROUP_LABEL, DOCUMENT_TYPE_LABEL } from "@/lib/crm/constants/org.constants";
 import { useAuth } from "@/lib/auth/auth-context";
 import CustomerForm, {
   CustomerFormValues,
@@ -149,6 +150,12 @@ export default function CustomerDetailPage() {
         representativeIdNumber: values.representativeIdNumber || undefined,
         representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
         representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
         ...channelPatch,
       });
       setCustomer(updated);
@@ -311,11 +318,18 @@ export default function CustomerDetailPage() {
       </section>
 
       {/* Thông tin chung */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h3 className="mb-3 text-sm font-bold text-slate-900">Thông tin chung</h3>
+      <CollapsibleSection title="Thông tin chung">
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
           <InfoItem label="Mã khách hàng" value={customer.customerCode} />
           <InfoItem label="MST / CCCD" value={customer.identityCode} />
+          <InfoItem
+            label="Loại giấy tờ"
+            value={customer.documentType ? DOCUMENT_TYPE_LABEL[customer.documentType] : undefined}
+          />
+          <InfoItem label="Ngày sinh / Ngày thành lập" value={customer.dateOfBirth} />
+          <InfoItem label="Ngày cấp (MST/CCCD)" value={customer.identityIssuedAt} />
+          <InfoItem label="Ngày hết hạn" value={customer.identityExpiry} />
+          <InfoItem label="Nơi cấp" value={customer.identityIssuedPlace} />
           <InfoItem label="Trạng thái" value={customer.status} />
           <InfoItem label="Kênh bán" value={customer.salesChannel} />
           <InfoItem
@@ -350,34 +364,32 @@ export default function CustomerDetailPage() {
           <InfoItem label="Địa chỉ" value={customer.address} className="sm:col-span-3" />
           <InfoItem label="Ghi chú" value={customer.note} className="sm:col-span-3" />
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* Liên hệ & thanh toán */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="mb-3 text-sm font-bold text-slate-900">Thông tin liên hệ</h3>
+        <CollapsibleSection title="Thông tin liên hệ">
           <div className="space-y-2 text-xs">
             <InfoItem label="Họ tên" value={customer.contactName} />
             <InfoItem label="Chức vụ" value={customer.contactTitle} />
             <InfoItem label="Số điện thoại" value={customer.phone} />
             <InfoItem label="Email" value={customer.contactEmail} />
           </div>
-        </section>
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="mb-3 text-sm font-bold text-slate-900">Thông tin thanh toán</h3>
+        </CollapsibleSection>
+        <CollapsibleSection title="Thông tin thanh toán">
           <div className="space-y-2 text-xs">
             <InfoItem label="Họ tên" value={customer.billingName} />
             <InfoItem label="Số điện thoại" value={customer.billingPhone} />
             <InfoItem label="Email" value={customer.billingEmail} />
+            <InfoItem label="Mã TT" value={customer.paymentCode} />
           </div>
-        </section>
+        </CollapsibleSection>
       </div>
 
       {/* Giấy tờ */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h3 className="mb-3 text-sm font-bold text-slate-900">Giấy tờ đính kèm</h3>
+      <CollapsibleSection title="Giấy tờ đính kèm">
         <CustomerDocuments customerId={customerId} canDelete={isAdmin} />
-      </section>
+      </CollapsibleSection>
 
       {/* Dịch vụ đang dùng */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -515,5 +527,33 @@ function InfoItem({
       <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</div>
       <div className="mt-0.5 text-slate-800">{value || "—"}</div>
     </div>
+  );
+}
+
+/** Mục có thể gập lại cho gọn trang — bấm tiêu đề mới hiện chi tiết bên trong. */
+function CollapsibleSection({
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between text-left"
+      >
+        <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+        <ChevronDown
+          className={`h-4 w-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && <div className="mt-3">{children}</div>}
+    </section>
   );
 }

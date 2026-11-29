@@ -135,3 +135,46 @@ test("importExcel reads real VNPT export columns (TEN_NV, TEN_TB) — not just t
   assert.equal(created[0].staff_name, "AM Real Export Test");
   assert.equal(Number(created[0].immediate_debt), 50000);
 });
+
+test("importExcel replaces existing rows of the same month instead of stacking duplicates", async () => {
+  const XLSX = await import("xlsx");
+  const service = new DebtService();
+  const suffix = `${Date.now()}-replace`;
+  const month = "2026-12";
+
+  function buildBuffer(subscriberCode: string): Buffer {
+    const rows = [
+      {
+        TEN_NV: "AM Replace Test",
+        NHOM_DV: "BRCĐ",
+        MA_TT: `PC-${suffix}`,
+        MA_TB: subscriberCode,
+        TEN_TB: `KH Replace ${suffix}`,
+        DIACHI_LD: "123 Test Street",
+        CONNO_THUNGAY: 1000,
+        CONNO_LUYKE: 2000,
+      },
+    ];
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, "8378");
+    return XLSX.write(wb, { type: "buffer" }) as Buffer;
+  }
+
+  const first = await service.importExcel(buildBuffer(`SUB-A-${suffix}`), month, "Admin");
+  assert.equal(first.importedCount, 1);
+  assert.equal(first.replacedCount, 0);
+
+  // Up lại file khác cho CÙNG tháng — phải xóa sạch dòng cũ của tháng này trước
+  // khi nạp dòng mới, không được cộng dồn/trùng dữ liệu.
+  const second = await service.importExcel(buildBuffer(`SUB-B-${suffix}`), month, "Admin");
+  assert.equal(second.importedCount, 1);
+  assert.equal(second.replacedCount, 1);
+
+  const rows = await query<{ subscriber_code: string }>(
+    "SELECT subscriber_code FROM debts WHERE payment_code = ? AND month = ?",
+    [`PC-${suffix}`, month]
+  );
+  assert.equal(rows.length, 1, "Chỉ còn đúng 1 dòng của tháng này sau khi import lại");
+  assert.equal(rows[0].subscriber_code, `SUB-B-${suffix}`);
+});

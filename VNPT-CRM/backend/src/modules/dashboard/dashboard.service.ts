@@ -68,7 +68,7 @@ export class DashboardService {
       `SELECT 
         COUNT(*) as total,
         SUM(CASE WHEN status = 'Hoàn thành' THEN 1 ELSE 0 END) as completed
-      FROM renewals WHERE cohort = 'THÁNG T-1'`
+      FROM renewals WHERE cohort = 'THÁNG T+1'`
     );
 
     const renewalRateT =

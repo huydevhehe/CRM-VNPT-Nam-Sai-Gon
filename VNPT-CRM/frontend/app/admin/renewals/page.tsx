@@ -14,6 +14,7 @@ import {
   deleteRenewalsByCohort,
   getRenewals,
   importRenewalsExcel,
+  rolloverRenewalPeriod,
   updateRenewalDates,
   updateRenewalStatus,
 } from "@/lib/api/renewals.api";
@@ -37,7 +38,10 @@ export default function RenewalsPage() {
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedCohort, setSelectedCohort] = useState<"ALL" | "THÁNG T" | "THÁNG T-1" | "KPI">("ALL");
+  const [selectedCohort, setSelectedCohort] = useState<
+    "ALL" | "THÁNG T-1" | "THÁNG T" | "THÁNG T+1" | "KPI"
+  >("ALL");
+  const [rollingOver, setRollingOver] = useState(false);
 
   const [dateEditTarget, setDateEditTarget] = useState<RenewalRecord | null>(null);
   const [dateForm, setDateForm] = useState({ expiryDate: "", renewedAt: "" });
@@ -155,6 +159,28 @@ export default function RenewalsPage() {
       alert(err instanceof Error ? err.message : "Xóa bản ghi thất bại. Vui lòng thử lại.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleRollover() {
+    if (
+      !confirm(
+        'Chuyển sang kỳ mới?\n- Toàn bộ "Tháng T" hiện tại (dù xong hay chưa) sẽ chuyển thành "Tháng T+1" (quá hạn).\n- Lô "Tháng T-1" (đã chuẩn bị trước) sẽ được đôn lên thành "Tháng T" mới.\nHành động này không thể hoàn tác.'
+      )
+    ) {
+      return;
+    }
+    setRollingOver(true);
+    try {
+      const result = await rolloverRenewalPeriod();
+      alert(
+        `Đã chuyển kỳ: ${result.movedToOverdue} bản ghi "Tháng T" cũ -> "Tháng T+1"; ${result.promotedToCurrent} bản ghi "Tháng T-1" -> "Tháng T" mới.`
+      );
+      await loadRenewals();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Chuyển kỳ thất bại. Vui lòng thử lại.");
+    } finally {
+      setRollingOver(false);
     }
   }
 
@@ -311,6 +337,15 @@ export default function RenewalsPage() {
       : []),
   ];
 
+  const cohortT = data.filter((r) => r.cohort === "THÁNG T");
+  const cohortT1 = data.filter((r) => r.cohort === "THÁNG T+1");
+  const completedT = cohortT.filter((r) => r.status === "Hoàn thành").length;
+  const completedT1 = cohortT1.filter((r) => r.status === "Hoàn thành").length;
+  const rateT = cohortT.length > 0 ? ((completedT / cohortT.length) * 100).toFixed(1) : "0.0";
+  const rateT1 = cohortT1.length > 0 ? ((completedT1 / cohortT1.length) * 100).toFixed(1) : "0.0";
+  const waitingPayment = data.filter((r) => r.status === "Khách hẹn thanh toán").length;
+  const failedOrSuspended = data.filter((r) => r.status === "Thất bại").length;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -372,6 +407,17 @@ export default function RenewalsPage() {
                 {importing ? "Đang import..." : "Import file gia hạn"}
               </span>
             </button>
+            <button
+              onClick={handleRollover}
+              disabled={rollingOver}
+              title='Đẩy "Tháng T" hiện tại sang "Tháng T+1" (quá hạn), đôn "Tháng T-1" (chuẩn bị trước) lên thành "Tháng T" mới'
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+            >
+              <RotateCw className="h-4 w-4" />
+              <span className="btn-label">
+                {rollingOver ? "Đang chuyển..." : "Chuyển sang kỳ mới"}
+              </span>
+            </button>
           </div>
         )}
       </div>
@@ -380,27 +426,27 @@ export default function RenewalsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="GIA HẠN THÁNG T"
-          value="57.0%"
-          subtitle="684 / 1.200 giao dịch hoàn thành"
+          value={loading ? "..." : `${rateT}%`}
+          subtitle={`${completedT} / ${cohortT.length} giao dịch hoàn thành`}
           icon={RotateCw}
           badge="Tháng T"
         />
         <KpiCard
-          title="GIA HẠN THÁNG T-1"
-          value="65.0%"
-          subtitle="780 / 1.200 giao dịch hoàn thành"
+          title="GIA HẠN THÁNG T+1 (QUÁ HẠN)"
+          value={loading ? "..." : `${rateT1}%`}
+          subtitle={`${completedT1} / ${cohortT1.length} giao dịch hoàn thành`}
           icon={CheckCircle}
-          badge="Tháng T-1"
+          badge="Tháng T+1"
         />
         <KpiCard
           title="KHÁCH HẸN THANH TOÁN"
-          value="142"
+          value={loading ? "..." : String(waitingPayment)}
           subtitle="Cần liên hệ lại đôn đốc"
           icon={Clock}
         />
         <KpiCard
           title="THẤT BẠI / TẠM NGƯNG"
-          value="38"
+          value={loading ? "..." : String(failedOrSuspended)}
           subtitle="Cần phương án chăm sóc giữ chân"
           icon={AlertTriangle}
         />
@@ -419,6 +465,17 @@ export default function RenewalsPage() {
           Tất cả kỳ gia hạn
         </button>
         <button
+          onClick={() => setSelectedCohort("THÁNG T-1")}
+          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+            selectedCohort === "THÁNG T-1"
+              ? "bg-vnpt text-white"
+              : "bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+          title="Lô đã chuẩn bị trước cho kỳ tới — chưa đến hạn thực hiện"
+        >
+          Gia hạn Tháng T-1 (chuẩn bị trước)
+        </button>
+        <button
           onClick={() => setSelectedCohort("THÁNG T")}
           className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
             selectedCohort === "THÁNG T"
@@ -426,17 +483,18 @@ export default function RenewalsPage() {
               : "bg-white text-slate-600 hover:bg-slate-50"
           }`}
         >
-          Gia hạn Tháng T (10/2026)
+          Gia hạn Tháng T (kỳ hiện tại)
         </button>
         <button
-          onClick={() => setSelectedCohort("THÁNG T-1")}
+          onClick={() => setSelectedCohort("THÁNG T+1")}
           className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
-            selectedCohort === "THÁNG T-1"
+            selectedCohort === "THÁNG T+1"
               ? "bg-vnpt text-white"
               : "bg-white text-slate-600 hover:bg-slate-50"
           }`}
+          title="Tồn đọng từ kỳ trước, chưa gia hạn xong — quá hạn"
         >
-          Gia hạn Tháng T-1 (09/2026)
+          Gia hạn Tháng T+1 (quá hạn)
         </button>
         <button
           onClick={() => setSelectedCohort("KPI")}

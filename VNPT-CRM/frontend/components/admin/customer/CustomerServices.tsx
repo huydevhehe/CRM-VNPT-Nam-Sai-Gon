@@ -74,6 +74,13 @@ export default function CustomerServices({ customerId, canManage, onServicesChan
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Sửa riêng ngày bắt đầu/kết thúc — dùng cho dịch vụ sinh từ đơn hàng (các
+  // trường khác vẫn khóa, chỉ ngày nghiệm thu thực tế được phép lệch so với đơn).
+  const [dateEditTarget, setDateEditTarget] = useState<ServiceRecord | null>(null);
+  const [dateForm, setDateForm] = useState({ startDate: "", expirationDate: "" });
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [savingDates, setSavingDates] = useState(false);
+
   // Mật khẩu hệ thống hóa đơn đã "Hiện" (chỉ giữ tạm trong state, không cache lâu dài).
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, string>>({});
   const [revealError, setRevealError] = useState<Record<string, string>>({});
@@ -199,6 +206,31 @@ export default function CustomerServices({ customerId, canManage, onServicesChan
     }
   }
 
+  function openEditDates(service: ServiceRecord) {
+    setDateEditTarget(service);
+    setDateForm({ startDate: service.startDate, expirationDate: service.expirationDate });
+    setDateError(null);
+  }
+
+  async function handleSaveDates(e: FormEvent) {
+    e.preventDefault();
+    if (!dateEditTarget) return;
+    setDateError(null);
+    setSavingDates(true);
+    try {
+      await updateService(dateEditTarget.id, {
+        startDate: dateForm.startDate,
+        expirationDate: dateForm.expirationDate,
+      });
+      setDateEditTarget(null);
+      await reload();
+    } catch (err) {
+      setDateError(err instanceof Error ? err.message : "Không thể lưu ngày");
+    } finally {
+      setSavingDates(false);
+    }
+  }
+
   async function handleDelete(service: ServiceRecord) {
     setError(null);
     try {
@@ -236,21 +268,19 @@ export default function CustomerServices({ customerId, canManage, onServicesChan
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
             <tr>
-              <th className="px-3 py-2">Nhóm</th>
-              <th className="px-3 py-2">Tên dịch vụ</th>
-              <th className="px-3 py-2">Gói</th>
               <th className="px-3 py-2">Mã thuê bao</th>
-              <th className="px-3 py-2">Đơn hàng</th>
-              <th className="px-3 py-2">Hình thức</th>
-              <th className="px-3 py-2">Bắt đầu</th>
-              <th className="px-3 py-2">Kết thúc</th>
+              <th className="px-3 py-2">Dịch vụ</th>
+              <th className="px-3 py-2">Loại hình</th>
+              <th className="px-3 py-2">Gói</th>
+              <th className="px-3 py-2">Ngày bắt đầu</th>
+              <th className="px-3 py-2">Ngày kết thúc</th>
               {canManage && <th className="px-3 py-2">Thao tác</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {services.length === 0 ? (
               <tr>
-                <td colSpan={canManage ? 9 : 8} className="px-3 py-6 text-center text-slate-400">
+                <td colSpan={canManage ? 7 : 6} className="px-3 py-6 text-center text-slate-400">
                   Chưa có dịch vụ nào
                 </td>
               </tr>
@@ -260,26 +290,34 @@ export default function CustomerServices({ customerId, canManage, onServicesChan
                   key={service.id}
                   className={isExpiringSoon(service.expirationDate) ? "bg-amber-50" : ""}
                 >
-                  <td className="px-3 py-2">{service.serviceGroup || "—"}</td>
-                  <td className="px-3 py-2 font-semibold text-slate-800">{service.serviceName}</td>
-                  <td className="px-3 py-2">{service.packageName || "—"}</td>
                   <td className="px-3 py-2 font-mono">{service.serviceCode}</td>
-                  <td className="px-3 py-2 font-mono">{service.transactionCode || "—"}</td>
-                  <td className="px-3 py-2">{service.paymentType || "—"}</td>
+                  <td className="px-3 py-2 font-semibold text-slate-800">{service.serviceName}</td>
+                  <td className="px-3 py-2">{service.serviceGroup || "—"}</td>
+                  <td className="px-3 py-2">{service.packageName || "—"}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatIsoDateVn(service.startDate)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatIsoDateVn(service.expirationDate)}</td>
                   {canManage && (
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(service)}
-                          disabled={Boolean(service.contractId)}
-                          className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-vnpt disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                          title={service.contractId ? linkedTitle(service) : "Sửa"}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
+                        {service.contractId ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditDates(service)}
+                            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-vnpt"
+                            title="Sửa ngày bắt đầu/kết thúc (ngày nghiệm thu thực tế)"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(service)}
+                            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-vnpt"
+                            title="Sửa"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDelete(service)}
@@ -366,6 +404,76 @@ export default function CustomerServices({ customerId, canManage, onServicesChan
             </div>
           );
         })}
+
+      {dateEditTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Sửa ngày dịch vụ</h3>
+              <button
+                onClick={() => setDateEditTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Mã thuê bao <span className="font-mono font-semibold text-slate-700">{dateEditTarget.serviceCode}</span>{" "}
+              — chỉ sửa được ngày (ngày nghiệm thu triển khai thực tế có thể khác ngày tạo đơn hàng); các thông tin
+              khác phải sửa ở đơn hàng.
+            </p>
+            <form onSubmit={handleSaveDates} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="svc-date-start" className="mb-1 block text-xs font-semibold text-slate-600">
+                    Ngày bắt đầu <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="svc-date-start"
+                    required
+                    type="date"
+                    value={dateForm.startDate}
+                    onChange={(e) => setDateForm({ ...dateForm, startDate: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="svc-date-end" className="mb-1 block text-xs font-semibold text-slate-600">
+                    Ngày kết thúc <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="svc-date-end"
+                    required
+                    type="date"
+                    value={dateForm.expirationDate}
+                    onChange={(e) => setDateForm({ ...dateForm, expirationDate: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                  />
+                </div>
+              </div>
+              {dateError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">{dateError}</p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDateEditTarget(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDates}
+                  className="rounded-xl bg-vnpt px-3.5 py-2 text-xs font-bold text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {savingDates ? "Đang lưu..." : "Lưu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">

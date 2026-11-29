@@ -48,6 +48,12 @@ interface CustomerApiRow {
   representative_id_number?: string | null;
   representative_id_issued_at?: string | null;
   representative_id_issued_place?: string | null;
+  document_type?: string | null;
+  identity_issued_at?: string | null;
+  identity_issued_place?: string | null;
+  identity_expiry?: string | null;
+  date_of_birth?: string | null;
+  payment_code?: string | null;
 }
 
 function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
@@ -94,6 +100,12 @@ function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
     representativeIdNumber: row.representative_id_number || undefined,
     representativeIdIssuedAt: row.representative_id_issued_at || undefined,
     representativeIdIssuedPlace: row.representative_id_issued_place || undefined,
+    documentType: (row.document_type as DocumentType) || undefined,
+    identityIssuedAt: row.identity_issued_at || undefined,
+    identityIssuedPlace: row.identity_issued_place || undefined,
+    identityExpiry: row.identity_expiry || undefined,
+    dateOfBirth: row.date_of_birth || undefined,
+    paymentCode: row.payment_code || undefined,
   };
 }
 
@@ -143,6 +155,15 @@ export interface CreateCustomerInput {
   representativeIdNumber?: string;
   representativeIdIssuedAt?: string;
   representativeIdIssuedPlace?: string;
+  /** Giấy tờ của chính khách hàng (khác giấy tờ người đại diện ở trên). */
+  documentType?: DocumentType;
+  identityIssuedAt?: string;
+  identityIssuedPlace?: string;
+  identityExpiry?: string;
+  /** Ngày sinh (cá nhân) hoặc ngày thành lập (doanh nghiệp/hộ kinh doanh). */
+  dateOfBirth?: string;
+  /** Mã thanh toán. */
+  paymentCode?: string;
 }
 
 export type UpdateCustomerInput = Partial<CreateCustomerInput>;

@@ -145,8 +145,16 @@ export class DebtService {
     if (!/^\d{4}-\d{2}$/.test(month)) {
       throw new HttpError(400, "Tháng phải theo định dạng YYYY-MM");
     }
+    // Import file nợ cho 1 tháng chỉ chạy 1 lần/tháng theo quy trình — up lại
+    // cùng tháng (vd sửa file rồi up lại) phải THAY THẾ dữ liệu cũ, không cộng
+    // dồn/trùng dòng.
+    const replacedRows = await query<{ id: string }>("SELECT id FROM debts WHERE month = ?", [month]);
+    if (replacedRows.length > 0) {
+      await run("DELETE FROM debts WHERE month = ?", [month]);
+    }
+
     const workbook = XLSX.read(fileBuffer, { type: "buffer" });
-    
+
     // Prioritize sheet named 'THU NGAY , LŨY KẾ' or use the first sheet
     let sheetName = workbook.SheetNames.find((s) =>
       s.toUpperCase().includes("THU NGAY")
@@ -208,7 +216,9 @@ export class DebtService {
         `LOG-${Date.now()}`,
         operator,
         "Import Excel Nợ CSKH",
-        `Đã nhập ${importedCount} bản ghi nợ tháng ${month}. Bỏ qua ${skippedCount} dòng lỗi.`,
+        `Đã nhập ${importedCount} bản ghi nợ tháng ${month}. Bỏ qua ${skippedCount} dòng lỗi.${
+          replacedRows.length > 0 ? ` Đã thay thế ${replacedRows.length} bản ghi cũ của tháng này.` : ""
+        }`,
       ]
     );
 
@@ -217,6 +227,7 @@ export class DebtService {
       totalProcessed: rawRows.length,
       importedCount,
       skippedCount,
+      replacedCount: replacedRows.length,
       errors,
     };
   }

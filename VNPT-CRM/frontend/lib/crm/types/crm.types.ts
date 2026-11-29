@@ -44,7 +44,7 @@ export interface RenewalRecord {
   staffName: string; // TÊN NHÂN VIÊN CHĂM
   termAmount: number;
   durationMonths: number;
-  cohort: "THÁNG T" | "THÁNG T-1";
+  cohort: "THÁNG T-1" | "THÁNG T" | "THÁNG T+1";
   status: RenewalStatus;
   failureReason?: RenewalFailureReason;
   expiryDate?: string | null; // Ngày hết hạn dịch vụ (YYYY-MM-DD)
@@ -92,6 +92,15 @@ export interface CustomerRecord {
   representativeIdNumber?: string;
   representativeIdIssuedAt?: string;
   representativeIdIssuedPlace?: string;
+  /** Giấy tờ của chính khách hàng (khác giấy tờ người đại diện ở trên). */
+  documentType?: DocumentType;
+  identityIssuedAt?: string;
+  identityIssuedPlace?: string;
+  identityExpiry?: string;
+  /** Ngày sinh (cá nhân) hoặc ngày thành lập (doanh nghiệp/hộ kinh doanh). */
+  dateOfBirth?: string;
+  /** Mã thanh toán. */
+  paymentCode?: string;
 }
 
 // 4. Service & Alert
@@ -166,6 +175,7 @@ export interface ContractItemRecord {
   unitPrice: number;
   amount: number;
   termMonths: number | null;
+  paymentType: string | null;
   startDate: string | null;
   note: string | null;
   legacy: boolean;
@@ -180,6 +190,8 @@ export interface ContractItemInput {
   quantity?: number | null;
   unitPrice: number;
   termMonths?: number | null;
+  /** Hình thức thanh toán riêng của dòng; để trống = dùng chung của cả đơn. */
+  paymentType?: string | null;
   startDate?: string | null;
   note?: string | null;
 }
@@ -207,6 +219,8 @@ export interface ContractRecord {
   customerId?: string | null;
   taxCode?: string | null;
   contractNumber?: string | null;
+  /** Mã hợp đồng (từ OneBSS, nhập tay) — dùng để tự ghép Số hợp đồng. */
+  contractCode?: string | null;
   signedDate?: string | null;
   termMonths?: number | null;
   prepaidMonths?: number | null;
@@ -246,6 +260,12 @@ export interface CommissionRecord {
   referrerName: string | null;
   referrerCode: string | null;
   customerName: string | null;
+  /** AM phát triển của đơn hàng gắn với dòng hoa hồng này (nếu có). */
+  amStaff: string | null;
+  /** Kênh phát triển của đơn hàng. */
+  channel: string | null;
+  /** Chi tiết kênh: nguồn Online/Đối tác, hoặc tên CTV nếu kênh là CTV giới thiệu. */
+  channelSourceName: string | null;
   /** "Khách đã chi" tự tính từ đơn hàng; null nếu không gắn đơn hàng nào. */
   customerPaidAuto: number | null;
   /** Admin ghi đè; null = dùng số tự tính. */

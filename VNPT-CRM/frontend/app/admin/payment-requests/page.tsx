@@ -2,9 +2,14 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Download, AlertTriangle, Search, RefreshCw } from "lucide-react";
+import { Download, Eye, AlertTriangle, Search, RefreshCw } from "lucide-react";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
-import { getContracts, listPaymentExports, PaymentExportRecordDto } from "@/lib/api/contracts.api";
+import {
+  getContracts,
+  listPaymentExports,
+  downloadPaymentRequestFile,
+  PaymentExportRecordDto,
+} from "@/lib/api/contracts.api";
 import { ContractRecord } from "@/lib/crm/types/crm.types";
 import { API_BASE_URL, getToken } from "@/lib/api/client";
 import PaymentRequestModal from "@/components/admin/contract/PaymentRequestModal";
@@ -22,6 +27,22 @@ export default function PaymentRequestsPage() {
 
   const [redownloadError, setRedownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+
+  async function handleView(contractId: string, exportId: string) {
+    setPreviewingId(exportId);
+    setRedownloadError(null);
+    try {
+      const blob = await downloadPaymentRequestFile(contractId, exportId, "pdf");
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setRedownloadError(err instanceof Error ? err.message : "Không thể xem file");
+    } finally {
+      setPreviewingId(null);
+    }
+  }
 
   // Filter exporter
   const [filterExporter, setFilterExporter] = useState("ALL");
@@ -152,15 +173,27 @@ export default function PaymentRequestsPage() {
       header: "Thao tác",
       accessorKey: "id",
       cell: (item) => (
-        <button
-          type="button"
-          onClick={() => handleDownload(item.contractId, item.transactionCode || item.docNumber, item.docNumber)}
-          className="flex h-7 items-center gap-1 rounded-lg bg-sky-50 px-2 text-xs font-semibold text-sky-700 border border-sky-200 hover:bg-sky-100"
-          title="Tải lại file Word này"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Tải lại</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={previewingId === item.id}
+            onClick={() => handleView(item.contractId, item.id)}
+            className="flex h-7 items-center gap-1 rounded-lg bg-white px-2 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 disabled:opacity-60"
+            title="Xem lại bản PDF đã xuất"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Xem</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload(item.contractId, item.transactionCode || item.docNumber, item.docNumber)}
+            className="flex h-7 items-center gap-1 rounded-lg bg-sky-50 px-2 text-xs font-semibold text-sky-700 border border-sky-200 hover:bg-sky-100"
+            title="Tải lại file Word này"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Tải lại</span>
+          </button>
+        </div>
       ),
     },
   ];

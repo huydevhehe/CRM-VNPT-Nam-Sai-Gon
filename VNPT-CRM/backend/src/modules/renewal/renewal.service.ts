@@ -200,6 +200,32 @@ export class RenewalService {
     return rows.length;
   }
 
+  /**
+   * Chuyển sang kỳ mới: đẩy toàn bộ "THÁNG T" hiện tại (dù xong hay chưa)
+   * thành "THÁNG T+1" (quá hạn, chỉ 1 tầng, không phân biệt trễ mấy kỳ), rồi
+   * đôn lô đã chuẩn bị trước "THÁNG T-1" lên thành "THÁNG T" mới. Thứ tự này
+   * bắt buộc: phải đẩy T cũ ra trước khi đôn T-1 lên, nếu không sẽ trộn lẫn.
+   */
+  async rolloverPeriod(operator: string = "Admin"): Promise<{ movedToOverdue: number; promotedToCurrent: number }> {
+    const oldT = await query<{ id: string }>("SELECT id FROM renewals WHERE cohort = 'THÁNG T'");
+    await run("UPDATE renewals SET cohort = 'THÁNG T+1' WHERE cohort = 'THÁNG T'");
+
+    const staged = await query<{ id: string }>("SELECT id FROM renewals WHERE cohort = 'THÁNG T-1'");
+    await run("UPDATE renewals SET cohort = 'THÁNG T' WHERE cohort = 'THÁNG T-1'");
+
+    await run(
+      'INSERT INTO audit_logs (id, "user", action, details) VALUES (?, ?, ?, ?)',
+      [
+        `LOG-${Date.now()}`,
+        operator,
+        "Chuyển kỳ Gia hạn trả trước",
+        `Đẩy ${oldT.length} bản ghi "Tháng T" cũ sang "Tháng T+1" (quá hạn); đôn ${staged.length} bản ghi "Tháng T-1" (chuẩn bị trước) lên thành "Tháng T" mới.`,
+      ]
+    );
+
+    return { movedToOverdue: oldT.length, promotedToCurrent: staged.length };
+  }
+
   async updateStatus(id: string, status: string, failureReason?: string, operator: string = "Admin") {
     const existing = await query<RenewalRow>("SELECT * FROM renewals WHERE id = ?", [id]);
     if (!existing.length) {

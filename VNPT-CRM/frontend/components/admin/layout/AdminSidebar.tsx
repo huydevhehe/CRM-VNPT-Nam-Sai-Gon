@@ -24,7 +24,6 @@ import {
   Network,
   ListPlus,
   BookText,
-  Calculator,
   X,
 } from "lucide-react";
 
@@ -63,16 +62,6 @@ const NAV_SECTIONS = [
         icon: FileText,
       },
       {
-        name: "Báo giá",
-        href: "/admin/quotes",
-        icon: Calculator,
-      },
-      {
-        name: "Đề nghị thanh toán",
-        href: "/admin/payment-requests",
-        icon: FileText,
-      },
-      {
         name: "Sổ văn bản",
         href: "/admin/document-registry",
         icon: BookText,
@@ -103,7 +92,7 @@ const NAV_SECTIONS = [
         icon: Users,
       },
       {
-        name: "Dịch vụ & Cảnh báo",
+        name: "Cảnh báo & Nhắc hẹn",
         href: "/admin/services",
         icon: BellRing,
       },
@@ -163,7 +152,7 @@ const NAV_SECTIONS = [
         icon: Settings,
       },
       {
-        name: "Danh mục tùy biến",
+        name: "Sản phẩm / Dịch vụ",
         href: "/admin/custom-lists",
         icon: ListPlus,
       },

@@ -106,7 +106,9 @@ export default function ContractExportPreviewModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
       <div
         data-testid="contract-export-preview-modal"
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className={`flex max-h-[96vh] w-full flex-col overflow-y-auto rounded-2xl bg-white p-6 shadow-xl transition-all ${
+          pdfPreviewUrl ? "max-w-6xl" : "max-w-3xl"
+        }`}
       >
         <div className="mb-4 flex items-center justify-between border-b pb-3">
           <div>
@@ -191,7 +193,7 @@ export default function ContractExportPreviewModal({
                 ))}
               </div>
             ) : pdfPreviewUrl ? (
-              <iframe title="Xem trước PDF hợp đồng" src={pdfPreviewUrl} className="h-[50vh] w-full rounded-xl border border-slate-200" />
+              <iframe title="Xem trước PDF hợp đồng" src={pdfPreviewUrl} className="h-[78vh] w-full rounded-xl border border-slate-200" />
             ) : (
               <div className="flex h-[50vh] items-center justify-center rounded-xl border border-slate-200 text-xs text-slate-400">
                 Đang tải bản in PDF...

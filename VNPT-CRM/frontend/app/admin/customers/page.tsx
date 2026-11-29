@@ -320,6 +320,12 @@ export default function CustomersPage() {
         representativeIdNumber: values.representativeIdNumber || undefined,
         representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
         representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
       });
 
       setData((prev) => [created, ...prev]);
@@ -369,6 +375,12 @@ export default function CustomersPage() {
         representativeIdNumber: values.representativeIdNumber || undefined,
         representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
         representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
         ...channelPatch,
       });
 

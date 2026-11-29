@@ -87,6 +87,8 @@ export interface ImportDebtsResult {
   totalProcessed: number;
   importedCount: number;
   skippedCount: number;
+  /** Số bản ghi tháng này đã bị thay thế (import lại cùng tháng không cộng dồn). */
+  replacedCount: number;
   errors: string[];
 }
 

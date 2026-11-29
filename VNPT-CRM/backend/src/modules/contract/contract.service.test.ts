@@ -985,3 +985,36 @@ test("getCtvCommissionGaps lists completed CTV orders missing referred_by_ctv_id
   assert.ok(gaps.some((g) => g.id === order.id));
   assert.equal((await query("SELECT * FROM commissions WHERE contract_id = ?", [order.id])).length, 0);
 });
+
+test("contractNumber auto-generates from contractCode + transactionCode when left blank", async () => {
+  await resetTestData();
+  await insertCustomer("C-CODE-1", "Khách Mã Hợp Đồng");
+
+  const created = await service.create({
+    ...BASE_INPUT,
+    transactionCode: "GD-CODE-1",
+    customerId: "C-CODE-1",
+    contractCode: "HD-ONEBSS-01",
+  });
+  assert.equal(created.contractCode, "HD-ONEBSS-01");
+  assert.equal(created.contractNumber, "HD-ONEBSS-01_GD-CODE-1");
+
+  // Có nhập tay Số hợp đồng thì vẫn ưu tiên giá trị nhập tay, không tự ghép.
+  const createdManual = await service.create({
+    ...BASE_INPUT,
+    transactionCode: "GD-CODE-2",
+    customerId: "C-CODE-1",
+    contractCode: "HD-ONEBSS-02",
+    contractNumber: "SO-TU-NHAP",
+  });
+  assert.equal(createdManual.contractNumber, "SO-TU-NHAP");
+
+  // updateInfo: để trống contractNumber + có contractCode -> tự ghép lại theo code mới.
+  const updated = await service.updateInfo(
+    created.id,
+    { contractCode: "HD-ONEBSS-01-V2", contractNumber: "" },
+    { role: "admin" }
+  );
+  assert.equal(updated.contractCode, "HD-ONEBSS-01-V2");
+  assert.equal(updated.contractNumber, "HD-ONEBSS-01-V2_GD-CODE-1");
+});

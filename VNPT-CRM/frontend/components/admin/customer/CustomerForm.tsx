@@ -6,12 +6,17 @@ import {
   CustomerRecord,
   CustomerType,
   CustomerGroup,
+  DocumentType,
   TerritoryRecord,
 } from "@/lib/crm/types/crm.types";
 import { CustomerTeamRecord } from "@/lib/api/customer-teams.api";
 import type { CtvOption } from "@/lib/api/customers.api";
-import { CUSTOMER_GROUP_LABEL } from "@/lib/crm/constants/org.constants";
-import { LEAD_CHANNELS } from "@/lib/crm/constants/org.constants";
+import {
+  CUSTOMER_GROUP_LABEL,
+  DOCUMENT_TYPES,
+  DOCUMENT_TYPE_LABEL,
+} from "@/lib/crm/constants/org.constants";
+import { useChannelGroups } from "@/lib/hooks/useChannelGroups";
 import CustomerDocuments from "./CustomerDocuments";
 import ChannelDetailPicker from "@/components/admin/shared/ChannelDetailPicker";
 import { ChannelDetailValue, channelNeedsDetail } from "@/lib/crm/channel-detail";
@@ -47,6 +52,12 @@ export interface CustomerFormValues {
   representativeIdNumber: string;
   representativeIdIssuedAt: string;
   representativeIdIssuedPlace: string;
+  documentType: DocumentType | "";
+  identityIssuedAt: string;
+  identityIssuedPlace: string;
+  identityExpiry: string;
+  dateOfBirth: string;
+  paymentCode: string;
 }
 
 export const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
@@ -77,6 +88,12 @@ export const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
   representativeIdNumber: "",
   representativeIdIssuedAt: "",
   representativeIdIssuedPlace: "",
+  documentType: "",
+  identityIssuedAt: "",
+  identityIssuedPlace: "",
+  identityExpiry: "",
+  dateOfBirth: "",
+  paymentCode: "",
 };
 
 export function customerToFormValues(customer: CustomerRecord): CustomerFormValues {
@@ -108,6 +125,12 @@ export function customerToFormValues(customer: CustomerRecord): CustomerFormValu
     representativeIdNumber: customer.representativeIdNumber || "",
     representativeIdIssuedAt: customer.representativeIdIssuedAt || "",
     representativeIdIssuedPlace: customer.representativeIdIssuedPlace || "",
+    documentType: customer.documentType || "",
+    identityIssuedAt: customer.identityIssuedAt || "",
+    identityIssuedPlace: customer.identityIssuedPlace || "",
+    identityExpiry: customer.identityExpiry || "",
+    dateOfBirth: customer.dateOfBirth || "",
+    paymentCode: customer.paymentCode || "",
   };
 }
 
@@ -196,6 +219,7 @@ export default function CustomerForm({
   canDeleteDocuments,
 }: CustomerFormProps) {
   const [values, setValues] = useState<CustomerFormValues>(initialValues ?? EMPTY_CUSTOMER_FORM);
+  const channelOptions = useChannelGroups();
 
   function set<K extends keyof CustomerFormValues>(key: K, value: CustomerFormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -273,6 +297,71 @@ export default function CustomerForm({
                   id="cf-identity-code"
                   value={values.identityCode}
                   onChange={(e) => set("identityCode", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-document-type" className={labelClass}>
+                  Loại giấy tờ
+                </label>
+                <select
+                  id="cf-document-type"
+                  value={values.documentType}
+                  onChange={(e) => set("documentType", e.target.value as CustomerFormValues["documentType"])}
+                  className={inputClass}
+                >
+                  <option value="">— Chưa xác định —</option>
+                  {DOCUMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {DOCUMENT_TYPE_LABEL[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cf-date-of-birth" className={labelClass}>
+                  Ngày sinh / Ngày thành lập
+                </label>
+                <input
+                  id="cf-date-of-birth"
+                  placeholder="VD: 15/03/1990"
+                  value={values.dateOfBirth}
+                  onChange={(e) => set("dateOfBirth", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-identity-issued-at" className={labelClass}>
+                  Ngày cấp (MST/CCCD)
+                </label>
+                <input
+                  id="cf-identity-issued-at"
+                  placeholder="VD: 15/03/2021"
+                  value={values.identityIssuedAt}
+                  onChange={(e) => set("identityIssuedAt", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-identity-expiry" className={labelClass}>
+                  Ngày hết hạn
+                </label>
+                <input
+                  id="cf-identity-expiry"
+                  placeholder="VD: 15/03/2031"
+                  value={values.identityExpiry}
+                  onChange={(e) => set("identityExpiry", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-identity-issued-place" className={labelClass}>
+                  Nơi cấp
+                </label>
+                <input
+                  id="cf-identity-issued-place"
+                  value={values.identityIssuedPlace}
+                  onChange={(e) => set("identityIssuedPlace", e.target.value)}
                   className={inputClass}
                 />
               </div>
@@ -411,7 +500,7 @@ export default function CustomerForm({
                   className={inputClass}
                 >
                   <option value="">— Chưa xác định —</option>
-                  {LEAD_CHANNELS.map((c) => (
+                  {channelOptions.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
@@ -582,6 +671,17 @@ export default function CustomerForm({
                   type="email"
                   value={values.billingEmail}
                   onChange={(e) => set("billingEmail", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-payment-code" className={labelClass}>
+                  Mã TT (mã thanh toán)
+                </label>
+                <input
+                  id="cf-payment-code"
+                  value={values.paymentCode}
+                  onChange={(e) => set("paymentCode", e.target.value)}
                   className={inputClass}
                 />
               </div>

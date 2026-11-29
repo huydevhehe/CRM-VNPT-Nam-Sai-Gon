@@ -533,7 +533,7 @@ async function seedInitialData() {
     ["RN-01", "GH-26001", "TB-100238", "Công ty TNHH Thương mại Minh Phát", "TT-77001", "123 Trần Xuân Soạn, P. Tân Hưng", "Nguyễn Thị Tình", 2400000, 12, "THÁNG T", "Hoàn thành", null],
     ["RN-02", "GH-26002", "TB-100451", "Hộ kinh doanh An Bình", "TT-77002", "45 Huỳnh Tấn Phát, P. Tân Thuận", "Nguyễn Đức Tiến", 1200000, 6, "THÁNG T", "Khách hẹn thanh toán", null],
     ["RN-03", "GH-26003", "TB-100782", "Công ty Cổ phần Xây dựng Đại Thành", "TT-77003", "78 Nguyễn Thị Thập, P. Tân Mỹ", "Phạm Thanh Hà", 2400000, 12, "THÁNG T", "Thất bại", "Tạm ngưng"],
-    ["RN-04", "GH-26004", "TB-101003", "Nguyễn Văn An", "TT-77004", "12 Đào Trí, P. Phú Thuận", "Nguyễn Lê Vi", 1800000, 6, "THÁNG T-1", "Hoàn thành", null],
+    ["RN-04", "GH-26004", "TB-101003", "Nguyễn Văn An", "TT-77004", "12 Đào Trí, P. Phú Thuận", "Nguyễn Lê Vi", 1800000, 6, "THÁNG T+1", "Hoàn thành", null],
   ];
   for (const r of renewals) {
     await run(

@@ -43,6 +43,17 @@ commissionRouter.patch("/:id/status", requireAuth, requireAdmin, async (req: Req
   }
 });
 
+// DELETE /api/commissions/:id — chỉ Admin được xóa 1 dòng hoa hồng.
+commissionRouter.delete("/:id", requireAuth, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    await commissionService.remove(req.params.id);
+    res.json({ success: true });
+  } catch (error: any) {
+    const statusCode = error.message === "Không tìm thấy Hoa hồng" ? 404 : 400;
+    res.status(statusCode).json({ success: false, message: error.message });
+  }
+});
+
 // PATCH /api/commissions/:id/amount — chỉ Admin được sửa số tiền hoa hồng.
 commissionRouter.patch("/:id/amount", requireAuth, requireAdmin, async (req: Request, res: Response) => {
   try {

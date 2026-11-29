@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, AlertTriangle, Search, RefreshCw, FileText } from "lucide-react";
+import { Download, Eye, AlertTriangle, Search, RefreshCw, FileText } from "lucide-react";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
 import {
   getCustomers,
@@ -27,6 +27,23 @@ export default function QuotesPage() {
 
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+
+  async function handleView(customerId: string, exportId: string) {
+    setPreviewingId(exportId);
+    setDownloadError(null);
+    try {
+      const blob = await downloadQuoteFile(customerId, exportId, "pdf");
+      const url = window.URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      // Thu hồi sau một nhịp để tab mới kịp tải xong nội dung PDF.
+      setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "Không thể xem file");
+    } finally {
+      setPreviewingId(null);
+    }
+  }
 
   useEffect(() => {
     loadData();
@@ -116,16 +133,28 @@ export default function QuotesPage() {
       header: "Thao tác",
       accessorKey: "id",
       cell: (item) => (
-        <button
-          type="button"
-          disabled={downloading}
-          onClick={() => handleDownload(item.customerId, item.id, item.docNumber)}
-          className="flex h-7 items-center gap-1 rounded-lg bg-sky-50 px-2 text-xs font-semibold text-sky-700 border border-sky-200 hover:bg-sky-100 disabled:opacity-60"
-          title="Tải lại file Word này"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Tải lại</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={previewingId === item.id}
+            onClick={() => handleView(item.customerId, item.id)}
+            className="flex h-7 items-center gap-1 rounded-lg bg-white px-2 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 disabled:opacity-60"
+            title="Xem lại bản PDF đã xuất"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Xem</span>
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => handleDownload(item.customerId, item.id, item.docNumber)}
+            className="flex h-7 items-center gap-1 rounded-lg bg-sky-50 px-2 text-xs font-semibold text-sky-700 border border-sky-200 hover:bg-sky-100 disabled:opacity-60"
+            title="Tải lại file Word này"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Tải lại</span>
+          </button>
+        </div>
       ),
     },
   ];
