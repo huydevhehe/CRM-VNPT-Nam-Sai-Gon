@@ -392,7 +392,7 @@ test.describe("Orders API (Đơn hàng)", () => {
     expect((await lockedRes.json()).message).toContain(`GD_SVC_${suffix}`);
   });
 
-  test("order without term defaults generated services to 12 months", async ({ request }) => {
+  test("order without term and not prepaid gets no fixed-term expiration (no 12-month default)", async ({ request }) => {
     const suffix = Date.now();
     const svcCustomer = await createCustomerForOrder(request, adminToken);
     const createRes = await request.post(`${API_URL}/contracts`, {
@@ -415,7 +415,10 @@ test.describe("Orders API (Đơn hàng)", () => {
     });
     const [service] = (await res.json()).data;
     expect(service.startDate).toBe("2026-03-10");
-    expect(service.expirationDate).toBe("2027-03-10");
+    // Không có termMonths và hình thức thanh toán không phải "Trả trước" (vd
+    // Hóa đơn điện tử VNPT Invoice) -> không ép mặc định 12 tháng, dùng mốc
+    // "không có thời hạn cố định" (NO_FIXED_TERM_MONTHS = 120 tháng).
+    expect(service.expirationDate).toBe("2036-03-10");
     expect(service.serviceName).toBe("Dịch vụ");
 
     const badTerm = await request.post(`${API_URL}/contracts`, {
