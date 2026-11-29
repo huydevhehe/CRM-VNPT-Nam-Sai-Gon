@@ -178,3 +178,23 @@ export async function deleteRenewalsByCohort(cohort: string): Promise<number> {
   }
   return payload.removedCount ?? 0;
 }
+
+export interface RolloverRenewalPeriodResult {
+  movedToOverdue: number;
+  promotedToCurrent: number;
+}
+
+/**
+ * Chuyển kỳ: đẩy "Tháng T" hiện tại (dù xong hay chưa) sang "Tháng T+1" (quá
+ * hạn), rồi đôn lô đã chuẩn bị trước "Tháng T-1" lên thành "Tháng T" mới.
+ * Gọi `POST /api/renewals/rollover` (Admin only).
+ */
+export async function rolloverRenewalPeriod(): Promise<RolloverRenewalPeriodResult> {
+  const payload = await apiFetchRaw<
+    (RolloverRenewalPeriodResult & { success: true }) | { success: false; message?: string }
+  >("/renewals/rollover", { method: "POST" });
+  if (!payload || payload.success === false) {
+    throw new Error((payload as { message?: string } | undefined)?.message || "Chuyển kỳ thất bại");
+  }
+  return payload;
+}

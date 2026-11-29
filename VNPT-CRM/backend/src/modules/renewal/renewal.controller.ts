@@ -85,6 +85,18 @@ renewalRouter.post("/import", requireAuth, requireAdmin, handleUpload, async (re
   }
 });
 
+// POST /api/renewals/rollover — chuyển kỳ: T cũ -> T+1 (quá hạn), T-1 (chuẩn bị trước) -> T mới. Chỉ Admin.
+renewalRouter.post("/rollover", requireAuth, requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const operator = req.user?.name ?? req.user?.id ?? "Admin";
+    const result = await renewalService.rolloverPeriod(operator);
+    res.json({ success: true, ...result });
+  } catch (error: any) {
+    const statusCode = error instanceof HttpError ? error.status : 400;
+    res.status(statusCode).json({ success: false, message: error.message });
+  }
+});
+
 // DELETE /api/renewals?cohort=... — xóa cả đợt (upload nhầm, cần xóa sạch để nhập lại). Chỉ Admin.
 renewalRouter.delete("/", requireAuth, requireAdmin, async (req: Request, res: Response) => {
   try {

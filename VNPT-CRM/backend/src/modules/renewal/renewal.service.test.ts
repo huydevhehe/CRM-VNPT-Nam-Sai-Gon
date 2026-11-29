@@ -165,3 +165,45 @@ test("Admin updateDates sets expiry and renewed dates manually", async () => {
 
   await assert.rejects(() => service.updateDates(id, { expiryDate: "31/12/2026" }), /ngày/i);
 });
+
+test("rolloverPeriod: Tháng T cũ -> Tháng T+1 (quá hạn); Tháng T-1 (chuẩn bị trước) -> Tháng T mới", async () => {
+  const service = new RenewalService();
+  const suffix = `${Date.now()}-rollover`;
+
+  const oldTDone = await createTestRenewal(`${suffix}-t-done`, { status: "Hoàn thành" });
+  const oldTPending = await createTestRenewal(`${suffix}-t-pending`);
+  const stagedId = `RN-TEST-${suffix}-staged`;
+  await run(
+    `INSERT INTO renewals (
+      id, transaction_code, subscriber_code, customer_name, payment_code,
+      installation_address, staff_name, term_amount, duration_months,
+      cohort, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      stagedId,
+      `GD-TEST-${suffix}-staged`,
+      `SUB-TEST-${suffix}-staged`,
+      `KH Renewal Test ${suffix}-staged`,
+      `PC-TEST-${suffix}-staged`,
+      "Địa chỉ test",
+      "AM Renewal Test",
+      100000,
+      12,
+      "THÁNG T-1",
+      "Chưa xử lý",
+    ]
+  );
+
+  const result = await service.rolloverPeriod("Admin");
+  assert.ok(result.movedToOverdue >= 2);
+  assert.ok(result.promotedToCurrent >= 1);
+
+  const rows = await query<{ id: string; cohort: string }>(
+    "SELECT id, cohort FROM renewals WHERE id IN (?, ?, ?)",
+    [oldTDone, oldTPending, stagedId]
+  );
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r.cohort]));
+  assert.equal(byId[oldTDone], "THÁNG T+1");
+  assert.equal(byId[oldTPending], "THÁNG T+1");
+  assert.equal(byId[stagedId], "THÁNG T");
+});
