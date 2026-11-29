@@ -43,4 +43,8 @@ export async function applyT8Schema(): Promise<void> {
 
   // services sinh từ một dòng cụ thể của đơn (để xóa dòng -> xóa đúng dịch vụ tương ứng).
   await ensureColumn("services", "contract_item_id", "TEXT");
+  // Hình thức thanh toán riêng theo từng dòng (vd 1 đơn vừa có mã thuê bao Trả
+  // trước 12 tháng, vừa có mã VNPT Invoice "Trả hàng tháng" không thời hạn cố
+  // định) — để trống thì dùng hình thức/thời hạn chung của cả đơn như trước.
+  await ensureColumn("contract_items", "payment_type", "TEXT");
 }

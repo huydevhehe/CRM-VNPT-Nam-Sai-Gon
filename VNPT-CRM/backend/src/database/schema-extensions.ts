@@ -7,6 +7,7 @@ import { applyReminderEmailSchema } from "./ext/reminder-email.js";
 import { applyT6Schema } from "./ext/t6.js";
 import { applyT8Schema } from "./ext/t8.js";
 import { applyT10Schema } from "./ext/t10.js";
+import { applyChannelGroupSchema } from "./ext/channel-group.js";
 
 const IDENTIFIER_PATTERN = /^[a-z_]+$/;
 
@@ -58,6 +59,15 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("customers", "representative_id_number", "TEXT");
   await ensureColumn("customers", "representative_id_issued_at", "TEXT");
   await ensureColumn("customers", "representative_id_issued_place", "TEXT");
+  // Giấy tờ của chính khách hàng (khác giấy tờ người đại diện ở trên) + ngày
+  // sinh/thành lập + mã thanh toán — theo sheet "Các biến ID truyền vào",
+  // không bắt buộc nhập (giống các trường người đại diện).
+  await ensureColumn("customers", "document_type", "TEXT");
+  await ensureColumn("customers", "identity_issued_at", "TEXT");
+  await ensureColumn("customers", "identity_issued_place", "TEXT");
+  await ensureColumn("customers", "identity_expiry", "TEXT");
+  await ensureColumn("customers", "date_of_birth", "TEXT");
+  await ensureColumn("customers", "payment_code", "TEXT");
 
   await run(`
     CREATE TABLE IF NOT EXISTS customer_teams (
@@ -101,6 +111,10 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("contracts", "customer_id", "TEXT");
   await ensureColumn("contracts", "tax_code", "TEXT");
   await ensureColumn("contracts", "contract_number", "TEXT");
+  // "Mã hợp đồng" (lấy từ OneBSS, nhập tay vì CRM chưa kết nối hệ thống đó) —
+  // dùng để tự sinh "Số hợp đồng" = {contract_code}_{transaction_code} khi
+  // không nhập tay Số hợp đồng.
+  await ensureColumn("contracts", "contract_code", "TEXT");
   await ensureColumn("contracts", "signed_date", "TEXT");
   await ensureColumn("contracts", "collected_amount", "REAL DEFAULT 0");
   await ensureColumn("contracts", "term_months", "INTEGER");
@@ -388,6 +402,13 @@ export async function applySchemaExtensions(): Promise<void> {
     )
   `);
 
+  // Đổi quy ước cohort Gia hạn trả trước: cũ "THÁNG T-1" nghĩa là "tồn đọng
+  // từ kỳ trước" -> đổi tên thành "THÁNG T+1" (quá hạn). "THÁNG T-1" sau khi
+  // đổi được dùng lại với nghĩa mới: lô chuẩn bị trước cho kỳ tới.
+  await runMigrationOnce("renewal_cohort_t1_to_overdue_v1", async () => {
+    await run("UPDATE renewals SET cohort = 'THÁNG T+1' WHERE cohort = 'THÁNG T-1'");
+  });
+
   await runMigrationOnce("lead_group_rename_v1", async () => {
     for (const [oldName, newName] of Object.entries(LEAD_GROUP_RENAMES)) {
       await run("UPDATE leads SET group_name = ? WHERE group_name = ?", [newName, oldName]);
@@ -457,6 +478,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await applyT6Schema();
   await applyT8Schema();
   await applyT10Schema();
+  await applyChannelGroupSchema();
 }
 
 /**
