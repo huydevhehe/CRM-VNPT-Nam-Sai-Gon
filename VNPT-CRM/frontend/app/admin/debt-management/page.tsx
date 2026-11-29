@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Receipt, UploadCloud, CheckCircle2, AlertCircle, Plus, X, Trash2 } from "lucide-react";
+import { Receipt, UploadCloud, CheckCircle2, AlertCircle, Plus, X, Trash2, Wallet } from "lucide-react";
 import KpiCard from "@/components/admin/shared/KpiCard";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
 import StatusBadge from "@/components/admin/shared/StatusBadge";
@@ -11,6 +11,7 @@ import {
   createDebt,
   deleteDebt,
   deleteDebtsByMonth,
+  gachNoDebt,
   getDebts,
   importDebtsExcel,
   ImportDebtsResult,
@@ -53,6 +54,12 @@ export default function DebtManagementPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [monthToDelete, setMonthToDelete] = useState("");
   const [deletingMonth, setDeletingMonth] = useState(false);
+
+  const [gachNoTarget, setGachNoTarget] = useState<DebtRecord | null>(null);
+  const [gachNoAmount, setGachNoAmount] = useState("");
+  const [gachNoDocRef, setGachNoDocRef] = useState("");
+  const [gachNoError, setGachNoError] = useState<string | null>(null);
+  const [gachNoSaving, setGachNoSaving] = useState(false);
   const [importResult, setImportResult] = useState<ImportDebtsResult | null>(null);
 
   useEffect(() => {
@@ -159,6 +166,34 @@ export default function DebtManagementPage() {
     }
   }
 
+  function openGachNo(item: DebtRecord) {
+    setGachNoTarget(item);
+    setGachNoAmount(String(item.immediateDebt + item.cumulativeDebt || ""));
+    setGachNoDocRef(item.documentRef ?? "");
+    setGachNoError(null);
+  }
+
+  async function handleSaveGachNo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!gachNoTarget) return;
+    const amount = Number(gachNoAmount);
+    if (Number.isNaN(amount) || amount < 0) {
+      setGachNoError("Số tiền thu được phải là số lớn hơn hoặc bằng 0");
+      return;
+    }
+    setGachNoSaving(true);
+    setGachNoError(null);
+    try {
+      await gachNoDebt(gachNoTarget.id, amount, gachNoDocRef.trim() || undefined);
+      setGachNoTarget(null);
+      await loadDebts();
+    } catch (err) {
+      setGachNoError(err instanceof Error ? err.message : "Gạch nợ thất bại. Vui lòng thử lại.");
+    } finally {
+      setGachNoSaving(false);
+    }
+  }
+
   async function handleDeleteMonth() {
     if (!monthToDelete) return;
     if (
@@ -247,7 +282,27 @@ export default function DebtManagementPage() {
     {
       header: "Trạng thái",
       accessorKey: "status",
-      cell: (item) => <StatusBadge status={item.status} />,
+      width: 170,
+      cell: (item) => (
+        <div className="flex flex-col gap-1">
+          <StatusBadge status={item.status} />
+          {item.status === "Đã gạch nợ" && item.documentRef && (
+            <span className="text-[10px] text-slate-400" title="Số chứng từ">
+              {item.documentRef}
+            </span>
+          )}
+          {item.status === "Nợ cước" && (
+            <button
+              type="button"
+              onClick={() => openGachNo(item)}
+              className="inline-flex w-fit items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <Wallet className="h-3 w-3" />
+              Gạch nợ
+            </button>
+          )}
+        </div>
+      ),
     },
     ...(isAdmin
       ? [
@@ -694,6 +749,77 @@ export default function DebtManagementPage() {
                   className="rounded-xl bg-vnpt px-4 py-2 text-xs font-bold text-white hover:bg-vnpt-dark disabled:opacity-60"
                 >
                   {creating ? "Đang lưu..." : "Lưu nợ lẻ"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Gạch nợ — nhân viên chăm (bản ghi của mình) hoặc Admin ghi nhận đã thu */}
+      {gachNoTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Gạch nợ</h3>
+              <button
+                onClick={() => setGachNoTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Mã thuê bao{" "}
+              <span className="font-mono font-semibold text-slate-700">
+                {gachNoTarget.subscriberCode}
+              </span>{" "}
+              — {gachNoTarget.customerName}
+            </p>
+            <form onSubmit={handleSaveGachNo} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Số tiền đã thu (₫) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  value={gachNoAmount}
+                  onChange={(e) => setGachNoAmount(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Số chứng từ (tùy chọn)
+                </label>
+                <input
+                  value={gachNoDocRef}
+                  onChange={(e) => setGachNoDocRef(e.target.value)}
+                  placeholder="VD: UNC-123456"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                />
+              </div>
+              {gachNoError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {gachNoError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setGachNoTarget(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={gachNoSaving}
+                  className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {gachNoSaving ? "Đang lưu..." : "Xác nhận đã thu"}
                 </button>
               </div>
             </form>
