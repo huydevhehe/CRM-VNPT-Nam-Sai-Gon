@@ -43,8 +43,11 @@ import {
 } from "@/lib/api/contracts.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
 import { getCustomLists, type CustomListItem } from "@/lib/api/custom-lists.api";
-import { getCustomers } from "@/lib/api/customers.api";
+import { getCustomers, createCustomer, getCtvOptions as getCustomerCtvOptions, CtvOption as CustomerCtvOption } from "@/lib/api/customers.api";
 import { getStaff } from "@/lib/api/staff.api";
+import { getTerritories } from "@/lib/api/territories.api";
+import { getCustomerTeams, CustomerTeamRecord } from "@/lib/api/customer-teams.api";
+import CustomerForm, { CustomerFormValues, EMPTY_CUSTOMER_FORM } from "@/components/admin/customer/CustomerForm";
 import {
   ContractRecord,
   ContractItemInput,
@@ -52,6 +55,7 @@ import {
   LeadRecord,
   CustomerRecord,
   StaffRecord,
+  TerritoryRecord,
 } from "@/lib/crm/types/crm.types";
 import { LEAD_CHANNELS } from "@/lib/crm/constants/org.constants";
 import { useChannelGroups } from "@/lib/hooks/useChannelGroups";
@@ -307,6 +311,14 @@ export default function ContractsPage() {
   const [ctvOptions, setCtvOptions] = useState<CtvOption[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [staffList, setStaffList] = useState<StaffRecord[]>([]);
+  const [territories, setTerritories] = useState<TerritoryRecord[]>([]);
+  const [teams, setTeams] = useState<CustomerTeamRecord[]>([]);
+  const [customerCtvOptions, setCustomerCtvOptions] = useState<CustomerCtvOption[]>([]);
+
+  // Tạo nhanh Khách hàng ngay trong form Đơn hàng (không cần mở tab Khách hàng riêng).
+  const [showQuickCreateCustomer, setShowQuickCreateCustomer] = useState(false);
+  const [quickCreateError, setQuickCreateError] = useState<string | null>(null);
+  const [quickCreateSaving, setQuickCreateSaving] = useState(false);
 
   // Filters
   const [codeFilter, setCodeFilter] = useState<string | null>(null);
@@ -373,13 +385,19 @@ export default function ContractsPage() {
       getStaff({ status: "ACTIVE" }),
       getContractTemplates(),
       getCustomLists(),
-    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes, listsRes]) => {
+      getTerritories(),
+      getCustomerTeams(),
+      getCustomerCtvOptions(),
+    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes, listsRes, territoryRes, teamsRes, custCtvRes]) => {
       if (!isMounted) return;
       if (leadRes.status === "fulfilled") setLeads(leadRes.value);
       if (ctvRes.status === "fulfilled") setCtvOptions(ctvRes.value);
       if (custRes.status === "fulfilled") setCustomers(custRes.value);
       if (staffRes.status === "fulfilled") setStaffList(staffRes.value);
       if (templateRes.status === "fulfilled") setContractTemplates(templateRes.value);
+      if (territoryRes.status === "fulfilled") setTerritories(territoryRes.value);
+      if (teamsRes.status === "fulfilled") setTeams(teamsRes.value);
+      if (custCtvRes.status === "fulfilled") setCustomerCtvOptions(custCtvRes.value);
       if (listsRes.status === "fulfilled") {
         const installFeeList = listsRes.value.find((l) => l.name === INSTALL_FEE_LIST_NAME);
         setInstallFeeOptions(installFeeList?.items.filter((i) => i.active && i.price !== null) ?? []);
@@ -470,6 +488,57 @@ export default function ContractsPage() {
     setForm({ ...form, customerId: "" });
     setCustomerQuery("");
     setCustomerPickerOpen(true);
+  }
+
+  /** Tạo nhanh Khách hàng ngay trong form Đơn hàng, rồi tự chọn khách vừa tạo cho đơn. */
+  async function handleQuickCreateCustomer(values: CustomerFormValues) {
+    setQuickCreateSaving(true);
+    setQuickCreateError(null);
+    try {
+      const created = await createCustomer({
+        name: values.name,
+        identityCode: values.identityCode || undefined,
+        type: values.type,
+        customerGroup: values.customerGroup,
+        customerCode: values.customerCode || undefined,
+        status: values.status || undefined,
+        teamId: values.teamId || undefined,
+        amStaff: values.amStaff || undefined,
+        amCaringStaff: values.amCaringStaff || undefined,
+        referredByCtvId: values.referredByCtvId || undefined,
+        channelSourceId: values.channelSourceId || undefined,
+        salesChannel: values.salesChannel || undefined,
+        territoryId: values.territoryId || undefined,
+        phone: values.phone || undefined,
+        address: values.address || undefined,
+        note: values.note || undefined,
+        contactName: values.contactName || undefined,
+        contactEmail: values.contactEmail || undefined,
+        contactTitle: values.contactTitle || undefined,
+        billingName: values.billingName || undefined,
+        billingPhone: values.billingPhone || undefined,
+        billingEmail: values.billingEmail || undefined,
+        representativeName: values.representativeName || undefined,
+        representativeTitle: values.representativeTitle || undefined,
+        representativeIdNumber: values.representativeIdNumber || undefined,
+        representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
+        representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
+      });
+
+      setCustomers((prev) => [created, ...prev]);
+      handleSelectCustomer(created.id);
+      setShowQuickCreateCustomer(false);
+    } catch (err) {
+      setQuickCreateError(err instanceof Error ? err.message : "Không thể tạo khách hàng. Vui lòng thử lại.");
+    } finally {
+      setQuickCreateSaving(false);
+    }
   }
 
   function handleOpenCreate() {
@@ -1479,6 +1548,19 @@ export default function ContractsPage() {
                     )}
                   </div>
                 )}
+                {!form.customerId && (
+                  <button
+                    type="button"
+                    data-testid="quick-create-customer"
+                    onClick={() => {
+                      setQuickCreateError(null);
+                      setShowQuickCreateCustomer(true);
+                    }}
+                    className="mt-2 flex items-center gap-1 text-xs font-semibold text-vnpt hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Tạo khách hàng mới
+                  </button>
+                )}
                 <p className="mt-1 text-[11px] text-slate-400">
                   Tên khách hàng và MST được lấy tự động từ khách hàng đã chọn.
                 </p>
@@ -2132,6 +2214,23 @@ export default function ContractsPage() {
           onImported={() => {
             getContracts().then(setData).catch(() => {});
           }}
+        />
+      )}
+
+      {/* Tạo nhanh Khách hàng ngay trong form Đơn hàng */}
+      {showQuickCreateCustomer && (
+        <CustomerForm
+          mode="create"
+          initialValues={!isAdmin ? { ...EMPTY_CUSTOMER_FORM, amStaff: user?.name ?? "", amCaringStaff: user?.name ?? "" } : undefined}
+          territories={territories}
+          teams={teams}
+          staffNames={isAdmin ? staffList.map((s) => s.name) : staffList.filter((s) => s.name === user?.name).map((s) => s.name)}
+          ctvOptions={customerCtvOptions}
+          amStaffLocked={!isAdmin}
+          submitting={quickCreateSaving}
+          error={quickCreateError}
+          onSubmit={handleQuickCreateCustomer}
+          onCancel={() => setShowQuickCreateCustomer(false)}
         />
       )}
 
