@@ -42,6 +42,7 @@ import {
   ContractPaymentDto,
 } from "@/lib/api/contracts.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
+import { getCustomLists, type CustomListItem } from "@/lib/api/custom-lists.api";
 import { getCustomers } from "@/lib/api/customers.api";
 import { getStaff } from "@/lib/api/staff.api";
 import {
@@ -141,6 +142,23 @@ const TOKEN_DEVICE_ITEM: ItemFormRow = {
   paymentType: "",
   termMonths: "",
 };
+
+/** Tên danh mục "Sản phẩm / Dịch vụ" chứa các mức phí lắp đặt/cài đặt (admin tự quản lý giá). */
+const INSTALL_FEE_LIST_NAME = "Phí lắp đặt / Cài đặt";
+
+function installFeeItem(catalogItem: CustomListItem): ItemFormRow {
+  return {
+    lineType: "device",
+    serviceGroup: "",
+    serviceName: catalogItem.value,
+    packageName: "",
+    subscriberCode: "",
+    quantity: "1",
+    unitPrice: String(catalogItem.price ?? 0),
+    paymentType: "",
+    termMonths: "",
+  };
+}
 
 const ITEMS_REQUIRED_MESSAGE = "Đơn hàng phải có ít nhất một dòng dịch vụ hoặc thiết bị";
 const SUBSCRIBER_CODE_REQUIRED_MESSAGE = "Mỗi dòng dịch vụ phải có mã thuê bao";
@@ -278,6 +296,8 @@ export default function ContractsPage() {
   const [contractPreviewOrder, setContractPreviewOrder] = useState<ContractRecord | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<ContractRecord | null>(null);
   const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
+  const [installFeeOptions, setInstallFeeOptions] = useState<CustomListItem[]>([]);
+  const [showInstallFeeMenu, setShowInstallFeeMenu] = useState(false);
   const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
   const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
   const [signedFileError, setSignedFileError] = useState<string | null>(null);
@@ -352,13 +372,18 @@ export default function ContractsPage() {
       getCustomers(),
       getStaff({ status: "ACTIVE" }),
       getContractTemplates(),
-    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes]) => {
+      getCustomLists(),
+    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes, listsRes]) => {
       if (!isMounted) return;
       if (leadRes.status === "fulfilled") setLeads(leadRes.value);
       if (ctvRes.status === "fulfilled") setCtvOptions(ctvRes.value);
       if (custRes.status === "fulfilled") setCustomers(custRes.value);
       if (staffRes.status === "fulfilled") setStaffList(staffRes.value);
       if (templateRes.status === "fulfilled") setContractTemplates(templateRes.value);
+      if (listsRes.status === "fulfilled") {
+        const installFeeList = listsRes.value.find((l) => l.name === INSTALL_FEE_LIST_NAME);
+        setInstallFeeOptions(installFeeList?.items.filter((i) => i.active && i.price !== null) ?? []);
+      }
     });
     return () => {
       isMounted = false;
@@ -1483,6 +1508,36 @@ export default function ContractsPage() {
                     >
                       <Plus className="h-3 w-3" /> Thiết bị TOKEN ({TOKEN_DEVICE_PRICE.toLocaleString("vi-VN")})
                     </button>
+                    {installFeeOptions.length > 0 && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          data-testid="add-install-fee"
+                          onClick={() => setShowInstallFeeMenu((v) => !v)}
+                          className="flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100"
+                        >
+                          <Plus className="h-3 w-3" /> Phí lắp đặt / Cài đặt
+                        </button>
+                        {showInstallFeeMenu && (
+                          <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                            {installFeeOptions.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setForm({ ...form, items: [...form.items, installFeeItem(opt)] });
+                                  setShowInstallFeeMenu(false);
+                                }}
+                                className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                <span>{opt.value}</span>
+                                <span className="text-slate-400">{(opt.price ?? 0).toLocaleString("vi-VN")}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
