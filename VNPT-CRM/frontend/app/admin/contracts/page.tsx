@@ -16,6 +16,7 @@ import {
   UploadCloud,
   Search,
   Trash2,
+  Eye,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import KpiCard from "@/components/admin/shared/KpiCard";
@@ -36,6 +37,8 @@ import {
   deleteContractPayment,
   getContractTemplates,
   deleteContract,
+  uploadContractSignedFile,
+  fetchContractSignedFileBlob,
   ContractPaymentDto,
 } from "@/lib/api/contracts.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
@@ -275,6 +278,10 @@ export default function ContractsPage() {
   const [contractPreviewOrder, setContractPreviewOrder] = useState<ContractRecord | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<ContractRecord | null>(null);
   const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
+  const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
+  const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
+  const [signedFileError, setSignedFileError] = useState<string | null>(null);
+  const [uploadingSignedFile, setUploadingSignedFile] = useState(false);
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [ctvOptions, setCtvOptions] = useState<CtvOption[]>([]);
@@ -570,6 +577,56 @@ export default function ContractsPage() {
   function handleOpenDelete(order: ContractRecord) {
     setDeleteBlockedReason(null);
     setDeletingOrder(order);
+  }
+
+  /**
+   * Trạng thái hợp đồng chuyển sang "Hoàn thiện bàn giao" -> bắt buộc chọn
+   * file hợp đồng đã ký trước khi lưu trạng thái (mở modal thay vì lưu ngay).
+   * Các trạng thái khác thì lưu ngay như bình thường.
+   */
+  async function handleDocumentStatusChange(item: ContractRecord, next: ContractRecord["documentStatus"]) {
+    if (next === "Hoàn thiện bàn giao") {
+      setSignedFileToUpload(null);
+      setSignedFileError(null);
+      setSigningOrder(item);
+      return;
+    }
+    const updated = await updateContractStatus(item.id, { documentStatus: next });
+    setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+  }
+
+  async function handleConfirmSignedFile(e: FormEvent) {
+    e.preventDefault();
+    if (!signingOrder || !signedFileToUpload) {
+      setSignedFileError("Vui lòng chọn file hợp đồng đã ký");
+      return;
+    }
+    setUploadingSignedFile(true);
+    setSignedFileError(null);
+    try {
+      const uploaded = await uploadContractSignedFile(signingOrder.id, signedFileToUpload);
+      const updated = await updateContractStatus(signingOrder.id, { documentStatus: "Hoàn thiện bàn giao" });
+      setData((prev) =>
+        prev.map((row) => (row.id === signingOrder.id ? { ...updated, signedFile: uploaded } : row))
+      );
+      setSigningOrder(null);
+      setSignedFileToUpload(null);
+    } catch (err) {
+      setSignedFileError(err instanceof Error ? err.message : "Tải file thất bại. Vui lòng thử lại.");
+    } finally {
+      setUploadingSignedFile(false);
+    }
+  }
+
+  async function handleViewSignedFile(fileId: string) {
+    try {
+      const blob = await fetchContractSignedFileBlob(fileId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Không xem được file");
+    }
   }
 
   async function handleConfirmDelete() {
@@ -916,6 +973,47 @@ export default function ContractsPage() {
             setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
           }}
         />
+      ),
+    },
+    {
+      header: "Trạng thái hợp đồng",
+      accessorKey: "documentStatus",
+      width: 190,
+      cell: (item) => (
+        <div className="flex flex-col gap-1">
+          <StatusSelect
+            value={item.documentStatus}
+            options={DOCUMENT_STATUSES}
+            onChange={(next) => handleDocumentStatusChange(item, next)}
+          />
+          {item.signedFile && (
+            <button
+              type="button"
+              onClick={() => handleViewSignedFile(item.signedFile!.id)}
+              className="inline-flex w-fit items-center gap-1 text-[10px] font-semibold text-vnpt hover:underline"
+              title={item.signedFile.originalName}
+            >
+              <Eye className="h-3 w-3" />
+              Xem file đã ký
+            </button>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: "Trạng thái",
+      accessorKey: "overallStatus",
+      width: 140,
+      cell: (item) => (
+        <span
+          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
+            item.overallStatus === "Đã hoàn thành"
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-slate-100 text-slate-600"
+          }`}
+        >
+          {item.overallStatus ?? "Chưa hoàn thành"}
+        </span>
       ),
     },
     {
@@ -2009,6 +2107,59 @@ export default function ContractsPage() {
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingOrder(null)}
       />
+
+      {/* Trạng thái hợp đồng -> "Hoàn thiện bàn giao": bắt buộc up file hợp đồng đã ký. */}
+      {signingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Tải lên hợp đồng đã ký</h3>
+              <button
+                onClick={() => setSigningOrder(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Mã giao dịch{" "}
+              <span className="font-mono font-semibold text-slate-700">{signingOrder.transactionCode}</span>{" "}
+              — chuyển "Trạng thái hợp đồng" sang <strong>Hoàn thiện bàn giao</strong> cần đính kèm file hợp đồng
+              đã ký (PDF, Word hoặc ảnh chụp).
+            </p>
+            <form onSubmit={handleConfirmSignedFile} className="space-y-3">
+              <input
+                type="file"
+                required
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                onChange={(e) => setSignedFileToUpload(e.target.files?.[0] ?? null)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+              {signedFileError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {signedFileError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSigningOrder(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploadingSignedFile}
+                  className="rounded-xl bg-vnpt px-3.5 py-2 text-xs font-bold text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {uploadingSignedFile ? "Đang lưu..." : "Lưu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

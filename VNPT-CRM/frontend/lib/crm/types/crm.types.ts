@@ -233,6 +233,10 @@ export interface ContractRecord {
   items?: ContractItemRecord[];
   /** Mẫu hợp đồng (T10, STT 11) — null cho đơn cũ, bắt buộc khi tạo mới. */
   contractTemplate?: string | null;
+  /** Tự tính: "Đã hoàn thành" khi Triển khai+Thanh toán+Hợp đồng đều xong. */
+  overallStatus?: "Đã hoàn thành" | "Chưa hoàn thành";
+  /** File hợp đồng đã ký mới nhất — chỉ có khi lấy từ danh sách (GET /contracts). */
+  signedFile?: { id: string; originalName: string; createdAt: string | null } | null;
 }
 
 /** Một mẫu trong bộ hợp đồng chuẩn (T10, STT 11). `available = false` -> chưa có file mẫu, chỉ hiển thị "Chưa có mẫu". */

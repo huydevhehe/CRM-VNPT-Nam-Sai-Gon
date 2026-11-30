@@ -99,6 +99,14 @@ export interface ContractRecordDto {
   channelSourceName: string | null;
   /** Mẫu hợp đồng (T10, STT 11) — nullable cho đơn cũ, bắt buộc khi tạo mới. */
   contractTemplate: string | null;
+  /**
+   * "Đã hoàn thành" / "Chưa hoàn thành" — tự tính (không lưu DB) khi cả 3 điều
+   * kiện đạt: Triển khai = "Hoàn tất", Thanh toán = "Đã thanh toán", Hợp đồng
+   * = "Hoàn thiện bàn giao".
+   */
+  overallStatus: "Đã hoàn thành" | "Chưa hoàn thành";
+  /** File hợp đồng đã ký mới nhất — chỉ GET /contracts (danh sách) mới đính kèm. */
+  signedFile?: { id: string; originalName: string; createdAt: string | null } | null;
   /** Các dòng dịch vụ/thiết bị của đơn (T8, STT 10). */
   items?: ContractItemDto[];
   /**
@@ -222,6 +230,13 @@ function toContractRecord(row: ContractRow): ContractRecordDto {
     subscriberCodes = [];
   }
 
+  const overallStatus: ContractRecordDto["overallStatus"] =
+    row.deployment_status === "Hoàn tất" &&
+    row.payment_status === "Đã thanh toán" &&
+    row.document_status === "Hoàn thiện bàn giao"
+      ? "Đã hoàn thành"
+      : "Chưa hoàn thành";
+
   return {
     id: row.id,
     transactionCode: row.transaction_code,
@@ -232,6 +247,7 @@ function toContractRecord(row: ContractRow): ContractRecordDto {
     deploymentStatus: row.deployment_status,
     paymentStatus: row.payment_status,
     documentStatus: row.document_status,
+    overallStatus,
     hasRevenue: row.has_revenue === 1,
     leadId: row.lead_id ?? null,
     territoryId: row.territory_id ?? null,

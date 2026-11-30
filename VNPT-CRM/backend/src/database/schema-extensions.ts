@@ -8,6 +8,7 @@ import { applyT6Schema } from "./ext/t6.js";
 import { applyT8Schema } from "./ext/t8.js";
 import { applyT10Schema } from "./ext/t10.js";
 import { applyChannelGroupSchema } from "./ext/channel-group.js";
+import { applyContractSignedFileSchema } from "./ext/contract-signed-file.js";
 
 const IDENTIFIER_PATTERN = /^[a-z_]+$/;
 
@@ -479,6 +480,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await applyT8Schema();
   await applyT10Schema();
   await applyChannelGroupSchema();
+  await applyContractSignedFileSchema();
 }
 
 /**
