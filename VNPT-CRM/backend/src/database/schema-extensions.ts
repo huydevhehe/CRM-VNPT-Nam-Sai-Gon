@@ -10,6 +10,7 @@ import { applyT10Schema } from "./ext/t10.js";
 import { applyChannelGroupSchema } from "./ext/channel-group.js";
 import { applyContractSignedFileSchema } from "./ext/contract-signed-file.js";
 import { applyContractPaymentFileSchema } from "./ext/contract-payment-file.js";
+import { applyMemoRegistryFileSchema } from "./ext/memo-registry-file.js";
 
 const IDENTIFIER_PATTERN = /^[a-z_]+$/;
 
@@ -486,6 +487,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await applyChannelGroupSchema();
   await applyContractSignedFileSchema();
   await applyContractPaymentFileSchema();
+  await applyMemoRegistryFileSchema();
 }
 
 /**

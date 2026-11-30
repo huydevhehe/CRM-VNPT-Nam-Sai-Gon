@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FilePlus2, FileText } from "lucide-react";
+import { FilePlus2, FileText, Paperclip, Eye } from "lucide-react";
 import {
   getDocumentRegistry,
   registerMemoNumber,
+  uploadMemoFile,
+  fetchMemoFileBlob,
   type DocumentRegistryEntry,
   type DocumentRegistryType,
 } from "@/lib/api/document-registry.api";
@@ -39,6 +41,9 @@ export default function DocumentRegistryPanel() {
   const [memoNote, setMemoNote] = useState("");
   const [registering, setRegistering] = useState(false);
 
+  const [uploadingMemoId, setUploadingMemoId] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   function reload() {
     setLoading(true);
     getDocumentRegistry(year)
@@ -68,6 +73,30 @@ export default function DocumentRegistryPanel() {
 
   const yearOptions = Array.from({ length: 5 }, (_, i) => String(Number(CURRENT_YEAR) - i));
 
+  async function handleUploadFile(memoId: string, file: File) {
+    setUploadingMemoId(memoId);
+    setUploadError(null);
+    try {
+      await uploadMemoFile(memoId, file);
+      reload();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Không đính kèm được file");
+    } finally {
+      setUploadingMemoId(null);
+    }
+  }
+
+  async function handleViewFile(fileId: string) {
+    try {
+      const blob = await fetchMemoFileBlob(fileId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Không mở được file");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,6 +118,11 @@ export default function DocumentRegistryPanel() {
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+      )}
+      {uploadError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {uploadError}
+        </div>
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -150,7 +184,8 @@ export default function DocumentRegistryPanel() {
                   <th className="py-2 pr-3">Số văn bản</th>
                   <th className="py-2 pr-3">Ngày cấp</th>
                   <th className="py-2 pr-3">Người cấp</th>
-                  <th className="py-2">Khách hàng / Ghi chú</th>
+                  <th className="py-2 pr-3">Khách hàng / Ghi chú</th>
+                  <th className="py-2">File đính kèm</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,7 +201,36 @@ export default function DocumentRegistryPanel() {
                     <td className="py-2 pr-3 font-mono text-xs">{e.displayNumber}</td>
                     <td className="py-2 pr-3 text-xs text-slate-600">{formatDateTime(e.issuedAt)}</td>
                     <td className="py-2 pr-3 text-xs text-slate-600">{e.issuedBy ?? "—"}</td>
-                    <td className="py-2 text-xs text-slate-600">{e.note ?? "—"}</td>
+                    <td className="py-2 pr-3 text-xs text-slate-600">{e.note ?? "—"}</td>
+                    <td className="py-2 text-xs">
+                      {e.type !== "to-trinh" ? (
+                        <span className="text-slate-300">—</span>
+                      ) : e.file ? (
+                        <button
+                          type="button"
+                          onClick={() => handleViewFile(e.file!.id)}
+                          className="inline-flex items-center gap-1 font-semibold text-vnpt hover:underline"
+                        >
+                          <Eye className="h-3 w-3" /> Xem
+                        </button>
+                      ) : (
+                        <label className="inline-flex cursor-pointer items-center gap-1 font-semibold text-slate-500 hover:text-vnpt">
+                          <Paperclip className="h-3 w-3" />
+                          {uploadingMemoId === e.id ? "Đang tải..." : "Đính kèm"}
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            className="hidden"
+                            disabled={uploadingMemoId === e.id}
+                            onChange={(ev) => {
+                              const file = ev.target.files?.[0];
+                              if (file && e.id) handleUploadFile(e.id, file);
+                              ev.target.value = "";
+                            }}
+                          />
+                        </label>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
