@@ -276,6 +276,8 @@ export interface CommissionRecord {
   customerPaidOverride: number | null;
   /** customerPaidOverride ?? customerPaidAuto. */
   customerPaid: number | null;
+  /** Tổng giá trị đơn hàng — dùng tính trạng thái "khách đã chi" đủ/một phần/chưa. */
+  customerTotalValue: number | null;
   paidOutAmount: number;
   paidOutDate: string | null;
   /** amount - paidOutAmount; có thể âm nếu chi vượt. */
