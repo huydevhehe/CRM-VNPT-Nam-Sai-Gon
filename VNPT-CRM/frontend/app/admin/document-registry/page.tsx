@@ -32,14 +32,16 @@ export default function DocumentRegistryHubPage() {
         </p>
       </div>
 
-      <div className="flex gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1 w-fit">
+      <div className="flex gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-1.5 w-fit">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              tab === t.id ? "bg-white text-vnpt shadow-xs" : "text-slate-600 hover:text-slate-900"
+            className={`rounded-xl px-6 py-3 text-base font-bold transition-colors ${
+              tab === t.id
+                ? "bg-vnpt text-white shadow-md"
+                : "text-slate-600 hover:bg-white hover:text-vnpt"
             }`}
           >
             {t.label}
