@@ -193,6 +193,8 @@ export interface ContractPaymentRow {
   note: string | null;
   created_by: string | null;
   created_at: string;
+  document_ref?: string | null;
+  staff_name?: string | null;
 }
 
 export interface ContractPaymentDto {
@@ -203,12 +205,20 @@ export interface ContractPaymentDto {
   note: string | null;
   createdBy: string | null;
   createdAt: string;
+  documentRef: string | null;
+  staffName: string | null;
 }
 
 export interface AddPaymentInput {
   amount: number;
   paidDate?: string;
   note?: string;
+  /** Mã chứng từ/UNC — bắt buộc khi ghi qua luồng đổi trạng thái Tạm ứng/Đã thanh toán. */
+  documentRef?: string;
+  /** Nhân viên ghi nhận — mặc định AM phát triển của đơn, có thể đổi. */
+  staffName?: string;
+  /** Ép trạng thái thanh toán của đơn về đúng giá trị này (dùng khi ghi nhận từ luồng đổi trạng thái); nếu không có thì giữ nguyên quy tắc tự nâng lên "Đã thanh toán" khi đủ tiền. */
+  forceStatus?: string;
 }
 
 const DEPLOYMENT_STATUSES = [
@@ -218,7 +228,7 @@ const DEPLOYMENT_STATUSES = [
   "Tạm dừng",
   "Hủy",
 ] as const;
-const PAYMENT_STATUSES = ["Chưa thanh toán", "Đã thanh toán"] as const;
+const PAYMENT_STATUSES = ["Chưa thanh toán", "Tạm ứng", "Đã thanh toán"] as const;
 const DOCUMENT_STATUSES = ["Soạn thảo", "Khách trình ký", "Hoàn thiện bàn giao"] as const;
 
 function toContractRecord(row: ContractRow): ContractRecordDto {
@@ -1058,7 +1068,7 @@ export class ContractService {
     contractId: string,
     input: AddPaymentInput,
     actorName: string
-  ): Promise<ContractRecordDto> {
+  ): Promise<ContractRecordDto & { paymentId: string }> {
     const existing = await query<ContractRow>("SELECT * FROM contracts WHERE id = ?", [contractId]);
     if (!existing.length) {
       throw new Error("Không tìm thấy Hợp đồng");
@@ -1074,9 +1084,19 @@ export class ContractService {
     const nowIso = new Date().toISOString();
 
     await run(
-      `INSERT INTO contract_payments (id, contract_id, amount, paid_date, note, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [paymentId, contractId, input.amount, paidDate, input.note ?? null, actorName, nowIso]
+      `INSERT INTO contract_payments (id, contract_id, amount, paid_date, note, created_by, created_at, document_ref, staff_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        paymentId,
+        contractId,
+        input.amount,
+        paidDate,
+        input.note ?? null,
+        actorName,
+        nowIso,
+        input.documentRef?.trim() || null,
+        input.staffName?.trim() || null,
+      ]
     );
 
     // Sum all payments
@@ -1088,7 +1108,7 @@ export class ContractService {
     const contract = existing[0];
 
     const nextPaymentStatus =
-      collectedAmount >= contract.total_value ? "Đã thanh toán" : contract.payment_status;
+      input.forceStatus ?? (collectedAmount >= contract.total_value ? "Đã thanh toán" : contract.payment_status);
 
     await run(
       `UPDATE contracts SET collected_amount = ?, payment_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
@@ -1096,7 +1116,7 @@ export class ContractService {
     );
 
     const updated = await query<ContractRow>("SELECT * FROM contracts WHERE id = ?", [contractId]);
-    return toContractRecord(updated[0]);
+    return { ...toContractRecord(updated[0]), paymentId };
   }
 
   async listPayments(contractId: string): Promise<ContractPaymentDto[]> {
@@ -1112,6 +1132,8 @@ export class ContractService {
       note: r.note ?? null,
       createdBy: r.created_by ?? null,
       createdAt: r.created_at,
+      documentRef: r.document_ref ?? null,
+      staffName: r.staff_name ?? null,
     }));
   }
 

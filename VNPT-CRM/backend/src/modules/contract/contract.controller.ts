@@ -36,6 +36,10 @@ import {
   ContractSignedFileService,
   ContractSignedFileServiceError,
 } from "./contract-signed-file.service.js";
+import {
+  ContractPaymentFileService,
+  ContractPaymentFileServiceError,
+} from "./contract-payment-file.service.js";
 
 function contractErrorStatus(error: unknown, notFound = "Không tìm thấy Hợp đồng"): number {
   if (error instanceof ContractForbiddenError) return 403;
@@ -51,9 +55,15 @@ const contractImportService = new ContractImportService();
 const contractTemplateExportService = new ContractTemplateExportService();
 const contractTemplateRegistry = new ContractTemplateRegistryService();
 const contractSignedFileService = new ContractSignedFileService();
+const contractPaymentFileService = new ContractPaymentFileService();
 
 function sendSignedFileError(res: Response, error: any) {
   const status = error instanceof ContractSignedFileServiceError ? error.status : 500;
+  res.status(status).json({ success: false, message: error.message });
+}
+
+function sendPaymentFileError(res: Response, error: any) {
+  const status = error instanceof ContractPaymentFileServiceError ? error.status : 500;
   res.status(status).json({ success: false, message: error.message });
 }
 
@@ -418,6 +428,62 @@ contractRouter.delete("/payments/:paymentId", requireAuth, requireAdmin, async (
     res.status(statusCode).json({ success: false, message: error.message });
   }
 });
+
+// POST /api/contracts/:id/payments/with-proof — ghi nhận thu tiền kèm mã chứng từ + file
+// đính kèm bắt buộc, dùng khi đổi Trạng thái thanh toán sang "Tạm ứng"/"Đã thanh toán".
+contractRouter.post(
+  "/:id/payments/with-proof",
+  requireAuth,
+  handleImportUpload,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+      await contractService.assertCanAccess(id, await resolveStaffScope(req));
+      const { amount, documentRef, staffName, status, note } = req.body ?? {};
+
+      if (!documentRef || !String(documentRef).trim()) {
+        res.status(400).json({ success: false, message: "Vui lòng nhập mã chứng từ" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ success: false, message: "Vui lòng đính kèm ảnh hoặc file UNC" });
+        return;
+      }
+
+      const actorName = req.user?.name ?? req.user?.id ?? "Admin";
+      const result = await contractService.addPayment(
+        id,
+        {
+          amount: Number(amount),
+          documentRef: String(documentRef),
+          staffName: staffName ? String(staffName) : undefined,
+          note: note ? String(note) : undefined,
+          forceStatus: status ? String(status) : undefined,
+        },
+        actorName
+      );
+
+      await contractPaymentFileService.save(
+        result.paymentId,
+        {
+          originalname: req.file.originalname,
+          buffer: req.file.buffer,
+          mimetype: req.file.mimetype,
+          size: req.file.size,
+        },
+        actorName
+      );
+
+      res.status(201).json({ success: true, data: result });
+    } catch (error: any) {
+      if (error instanceof ContractPaymentFileServiceError) {
+        sendPaymentFileError(res, error);
+        return;
+      }
+      res.status(contractErrorStatus(error)).json({ success: false, message: error.message });
+    }
+  }
+);
 
 // DELETE /api/contracts/:id (T10, STT 11) — chỉ Admin. Xóa cùng transaction các
 // dòng/dịch vụ/thanh toán/lịch sử đề nghị thanh toán; chặn 409 khi đã có hoa

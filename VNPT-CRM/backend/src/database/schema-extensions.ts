@@ -9,6 +9,7 @@ import { applyT8Schema } from "./ext/t8.js";
 import { applyT10Schema } from "./ext/t10.js";
 import { applyChannelGroupSchema } from "./ext/channel-group.js";
 import { applyContractSignedFileSchema } from "./ext/contract-signed-file.js";
+import { applyContractPaymentFileSchema } from "./ext/contract-payment-file.js";
 
 const IDENTIFIER_PATTERN = /^[a-z_]+$/;
 
@@ -191,6 +192,8 @@ export async function applySchemaExtensions(): Promise<void> {
       created_at TEXT
     )
   `);
+  await ensureColumn("contract_payments", "document_ref", "TEXT"); // mã chứng từ/UNC — bắt buộc khi ghi nhận Tạm ứng/Đã thanh toán qua đổi trạng thái
+  await ensureColumn("contract_payments", "staff_name", "TEXT"); // nhân viên ghi nhận thu — mặc định AM phát triển, có thể đổi
 
   await ensureColumn("system_settings", "payment_beneficiary", "TEXT DEFAULT 'VNPT thành phố Hồ Chí Minh'");
   await ensureColumn("system_settings", "payment_account_no", "TEXT DEFAULT '1058561111'");
@@ -482,6 +485,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await applyT10Schema();
   await applyChannelGroupSchema();
   await applyContractSignedFileSchema();
+  await applyContractPaymentFileSchema();
 }
 
 /**

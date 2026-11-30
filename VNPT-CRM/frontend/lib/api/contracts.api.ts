@@ -101,6 +101,37 @@ export function deleteContractPayment(paymentId: string): Promise<ContractRecord
   });
 }
 
+export interface AddPaymentWithProofInput {
+  amount: number;
+  /** Mã chứng từ/UNC — bắt buộc. */
+  documentRef: string;
+  /** Nhân viên ghi nhận (mặc định AM phát triển, có thể đổi) — bắt buộc. */
+  staffName: string;
+  /** Trạng thái thanh toán muốn đặt sau khi ghi nhận ("Tạm ứng" hoặc "Đã thanh toán"). */
+  status: string;
+  note?: string;
+  /** Ảnh hoặc file UNC đính kèm — bắt buộc. */
+  file: File;
+}
+
+/** Ghi nhận thu tiền kèm mã chứng từ + file đính kèm bắt buộc, dùng khi đổi Trạng thái thanh toán sang Tạm ứng/Đã thanh toán. */
+export function addContractPaymentWithProof(
+  contractId: string,
+  data: AddPaymentWithProofInput
+): Promise<ContractRecord> {
+  const formData = new FormData();
+  formData.append("amount", String(data.amount));
+  formData.append("documentRef", data.documentRef);
+  formData.append("staffName", data.staffName);
+  formData.append("status", data.status);
+  if (data.note) formData.append("note", data.note);
+  formData.append("file", data.file);
+  return apiFetch<ContractRecord>(`/contracts/${contractId}/payments/with-proof`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
 export interface PaymentExportRecordDto {
   id: string;
   contractId: string;

@@ -34,6 +34,7 @@ import {
   updateContractStatus,
   getContractPayments,
   addContractPayment,
+  addContractPaymentWithProof,
   deleteContractPayment,
   getContractTemplates,
   deleteContract,
@@ -97,6 +98,7 @@ const DEPLOYMENT_STATUSES: ContractRecord["deploymentStatus"][] = [
 
 const PAYMENT_STATUSES: ContractRecord["paymentStatus"][] = [
   "Chưa thanh toán",
+  "Tạm ứng",
   "Đã thanh toán",
 ];
 
@@ -306,6 +308,17 @@ export default function ContractsPage() {
   const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
   const [signedFileError, setSignedFileError] = useState<string | null>(null);
   const [uploadingSignedFile, setUploadingSignedFile] = useState(false);
+
+  // Popup bắt buộc nhập tiền + mã chứng từ + file đính kèm khi đổi Trạng thái
+  // thanh toán sang "Tạm ứng" hoặc "Đã thanh toán".
+  const [paymentProofTarget, setPaymentProofTarget] = useState<ContractRecord | null>(null);
+  const [paymentProofNextStatus, setPaymentProofNextStatus] = useState<ContractRecord["paymentStatus"] | null>(null);
+  const [paymentProofAmount, setPaymentProofAmount] = useState("");
+  const [paymentProofDocRef, setPaymentProofDocRef] = useState("");
+  const [paymentProofStaffName, setPaymentProofStaffName] = useState("");
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
+  const [paymentProofError, setPaymentProofError] = useState<string | null>(null);
+  const [savingPaymentProof, setSavingPaymentProof] = useState(false);
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [ctvOptions, setCtvOptions] = useState<CtvOption[]>([]);
@@ -712,6 +725,67 @@ export default function ContractsPage() {
     }
   }
 
+  async function handlePaymentStatusChange(item: ContractRecord, next: ContractRecord["paymentStatus"]) {
+    if (next === "Tạm ứng" || next === "Đã thanh toán") {
+      setPaymentProofTarget(item);
+      setPaymentProofNextStatus(next);
+      setPaymentProofAmount(
+        next === "Đã thanh toán"
+          ? String(Math.max(0, item.totalValue - Number(item.collectedAmount || 0)))
+          : ""
+      );
+      setPaymentProofDocRef("");
+      setPaymentProofStaffName(item.amStaff || "");
+      setPaymentProofFile(null);
+      setPaymentProofError(null);
+      return;
+    }
+    const updated = await updateContractStatus(item.id, { paymentStatus: next });
+    setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+  }
+
+  async function handleConfirmPaymentProof(e: FormEvent) {
+    e.preventDefault();
+    if (!paymentProofTarget || !paymentProofNextStatus) return;
+
+    const amountNum = Number(paymentProofAmount);
+    if (!amountNum || amountNum <= 0) {
+      setPaymentProofError("Số tiền phải lớn hơn 0");
+      return;
+    }
+    if (!paymentProofDocRef.trim()) {
+      setPaymentProofError("Vui lòng nhập mã chứng từ");
+      return;
+    }
+    if (!paymentProofStaffName.trim()) {
+      setPaymentProofError("Vui lòng chọn/nhập nhân viên ghi nhận");
+      return;
+    }
+    if (!paymentProofFile) {
+      setPaymentProofError("Vui lòng đính kèm ảnh hoặc file UNC");
+      return;
+    }
+
+    setSavingPaymentProof(true);
+    setPaymentProofError(null);
+    try {
+      const updated = await addContractPaymentWithProof(paymentProofTarget.id, {
+        amount: amountNum,
+        documentRef: paymentProofDocRef.trim(),
+        staffName: paymentProofStaffName.trim(),
+        status: paymentProofNextStatus,
+        file: paymentProofFile,
+      });
+      setData((prev) => prev.map((row) => (row.id === paymentProofTarget.id ? updated : row)));
+      setPaymentProofTarget(null);
+      setPaymentProofNextStatus(null);
+    } catch (err) {
+      setPaymentProofError(err instanceof Error ? err.message : "Không thể ghi nhận thu tiền. Vui lòng thử lại.");
+    } finally {
+      setSavingPaymentProof(false);
+    }
+  }
+
   async function handleViewSignedFile(fileId: string) {
     try {
       const blob = await fetchContractSignedFileBlob(fileId);
@@ -1060,12 +1134,7 @@ export default function ContractsPage() {
         <StatusSelect
           value={item.paymentStatus}
           options={PAYMENT_STATUSES}
-          onChange={async (next) => {
-            const updated = await updateContractStatus(item.id, {
-              paymentStatus: next,
-            });
-            setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
-          }}
+          onChange={(next) => handlePaymentStatusChange(item, next)}
         />
       ),
     },
@@ -2025,6 +2094,115 @@ export default function ContractsPage() {
                   className="btn-label rounded-xl bg-vnpt px-3.5 py-2 text-white hover:bg-vnpt-dark disabled:opacity-60"
                 >
                   {submitting ? "Đang lưu..." : editingId ? "Lưu thay đổi" : "Tạo đơn hàng"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Ghi nhận thu tiền + mã chứng từ + file đính kèm bắt buộc khi đổi Trạng thái thanh toán sang Tạm ứng/Đã thanh toán */}
+      {paymentProofTarget && paymentProofNextStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Ghi nhận thu tiền — {paymentProofNextStatus}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentProofTarget(null);
+                  setPaymentProofNextStatus(null);
+                }}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Đơn: <span className="font-semibold text-slate-700">{paymentProofTarget.transactionCode}</span> · Khách
+              hàng: <span className="font-semibold text-slate-700">{paymentProofTarget.customerName}</span>
+            </p>
+
+            <form onSubmit={handleConfirmPaymentProof} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Số tiền (VNĐ) <span className="text-rose-500">*</span>
+                </label>
+                <MoneyInput
+                  value={paymentProofAmount}
+                  onChange={(v) => setPaymentProofAmount(v)}
+                  placeholder="Nhập số tiền..."
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Mã chứng từ / UNC <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  value={paymentProofDocRef}
+                  onChange={(e) => setPaymentProofDocRef(e.target.value)}
+                  placeholder="VD: UNC-00123"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Nhân viên ghi nhận <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={paymentProofStaffName}
+                  onChange={(e) => setPaymentProofStaffName(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                >
+                  <option value="">— Chọn nhân viên —</option>
+                  {(paymentProofStaffName && !staffList.some((s) => s.name === paymentProofStaffName)
+                    ? [paymentProofStaffName, ...staffList.map((s) => s.name)]
+                    : staffList.map((s) => s.name)
+                  ).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-400">Mặc định AM phát triển của đơn, có thể đổi.</p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Ảnh hoặc file UNC đính kèm <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setPaymentProofFile(e.target.files?.[0] ?? null)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              {paymentProofError && (
+                <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {paymentProofError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentProofTarget(null);
+                    setPaymentProofNextStatus(null);
+                  }}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPaymentProof}
+                  className="btn-label rounded-xl bg-vnpt px-3.5 py-2 text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {savingPaymentProof ? "Đang lưu..." : "Lưu"}
                 </button>
               </div>
             </form>

@@ -9,7 +9,7 @@ export type RenewalStatus = "Chưa xử lý" | "Khách hẹn thanh toán" | "Ho�
 export type RenewalFailureReason = "Tạm ngưng" | "Thanh lý";
 
 export type DeploymentStatus = "Chưa triển khai" | "Đang triển khai" | "Hoàn tất" | "Tạm dừng" | "Hủy";
-export type PaymentStatus = "Chưa thanh toán" | "Đã thanh toán";
+export type PaymentStatus = "Chưa thanh toán" | "Tạm ứng" | "Đã thanh toán";
 export type DocumentStatus = "Soạn thảo" | "Khách trình ký" | "Hoàn thiện bàn giao";
 
 export type LeadStatus = "Mới tiếp nhận" | "Đã liên hệ" | "Đang tư vấn" | "Chốt thành công" | "Thất bại";

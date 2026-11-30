@@ -310,6 +310,39 @@ test("addPayment accumulates collected amount and marks paid when reaching total
   assert.equal(payments[1].amount, 3000000);
 });
 
+test("addPayment with forceStatus sets Tam ung even though total is not reached, and stores documentRef/staffName", async () => {
+  await resetTestData();
+  await insertCustomer("C-P1B", "Khách Tạm Ứng");
+  const order = await service.create({
+    transactionCode: "GD-PAY-TU",
+    amStaff: DEFAULT_AM,
+    customerId: "C-P1B",
+    subscriberCodes: ["TB-PAY-TU"],
+    totalValue: 5000000,
+    channel: "Trực tiếp",
+    contractTemplate: "hoa_don_dien_tu",
+  });
+
+  const after = await service.addPayment(
+    order.id,
+    {
+      amount: 1000000,
+      documentRef: "UNC-00123",
+      staffName: "Nhân viên X",
+      forceStatus: "Tạm ứng",
+    },
+    "Admin Test"
+  );
+  assert.equal(after.collectedAmount, 1000000);
+  assert.equal(after.paymentStatus, "Tạm ứng");
+  assert.ok(after.paymentId);
+
+  const payments = await service.listPayments(order.id);
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].documentRef, "UNC-00123");
+  assert.equal(payments[0].staffName, "Nhân viên X");
+});
+
 test("addPayment rejects zero or negative amount", async () => {
   await resetTestData();
   await insertCustomer("C-P2", "Khách Zero");
