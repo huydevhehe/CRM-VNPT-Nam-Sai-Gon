@@ -14,14 +14,28 @@ import {
 } from "@/lib/api/custom-lists.api";
 
 /**
- * Chỉ danh mục đúng tên này mới thực sự được nơi khác trong hệ thống đọc dữ
- * liệu (QuoteModal.tsx dùng làm "chọn nhanh gói dịch vụ"). Mọi danh mục khác
- * Admin tự đặt tên chỉ là CRUD trần trụi, KHÔNG tự áp dụng ở đâu — cần báo
- * dev code thêm chỗ đọc nếu muốn dùng (feedback khách: "chỉnh sửa thêm xóa
- * không thấy có tác dụng và ứng dụng ở mục nào").
+ * Danh mục đúng tên này còn được QuoteModal.tsx dùng riêng làm "chọn nhanh
+ * gói dịch vụ" khi lập Báo giá (ngoài việc dùng chung ở Đơn hàng như mọi
+ * danh mục khác).
  */
 const WIRED_LIST_NAME = "Gói dịch vụ Internet/Fiber";
 const WIRED_LIST_USAGE = "Báo giá";
+
+/**
+ * Danh mục đúng tên này được trang Đơn hàng dùng riêng làm nút nhanh "+ Phí
+ * lắp đặt/Cài đặt" (thêm 1 dòng thiết bị, ngoài việc dùng chung ở dòng dịch
+ * vụ như mọi danh mục khác).
+ */
+const INSTALL_FEE_LIST_NAME = "Phí lắp đặt / Cài đặt";
+const INSTALL_FEE_LIST_USAGE = "Nút nhanh Phí lắp đặt (Đơn hàng)";
+
+/** Mọi danh mục (bất kể tên) đều chọn được ở dòng dịch vụ khi tạo Đơn hàng. */
+const GENERIC_USAGE = "Dòng dịch vụ trong Đơn hàng";
+
+function listUsageLabel(name: string): string {
+  const extra = name === WIRED_LIST_NAME ? WIRED_LIST_USAGE : name === INSTALL_FEE_LIST_NAME ? INSTALL_FEE_LIST_USAGE : null;
+  return extra ? `${GENERIC_USAGE}, ${extra}` : GENERIC_USAGE;
+}
 
 export default function CustomListsPage() {
   const [lists, setLists] = useState<CustomList[]>([]);
@@ -166,16 +180,14 @@ export default function CustomListsPage() {
         <h1 className="text-lg font-bold text-slate-900">Sản phẩm / Dịch vụ</h1>
         <p className="mt-1 text-sm text-slate-500">
           Nơi Admin tự thêm/sửa các danh sách lựa chọn dùng ở nơi khác trong hệ thống — không cần
-          dev sửa code. Hiện tại chỉ đúng 1 danh mục{" "}
-          <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span>{" "}
-          là đang thực sự được dùng: khi nhân viên lập{" "}
-          <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, chọn nhanh 1 gói
-          trong danh mục này sẽ tự điền tên gói và đơn giá. Thêm gói mới hoặc sửa giá ở đây là áp
-          dụng ngay, không cần chờ dev.
-        </p>
-        <p className="mt-1 text-xs text-amber-700">
-          Lưu ý: nếu tự tạo thêm 1 danh mục khác với tên khác, danh mục đó <strong>chưa</strong> tự
-          hiện ra ở đâu cả — cần báo dev code thêm chỗ đọc (giống xem badge bên dưới mỗi danh mục).
+          dev sửa code. Mọi danh mục ở đây đều hiện ra để chọn nhanh ở dòng dịch vụ khi tạo{" "}
+          <span className="font-semibold text-slate-700">Đơn hàng</span> (chọn 1 gói sẽ tự điền tên
+          dịch vụ, gói cước và đơn giá, vẫn sửa tay được sau đó). Riêng danh mục{" "}
+          <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span> còn
+          dùng thêm ở <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, và
+          danh mục <span className="font-semibold text-slate-700">&quot;{INSTALL_FEE_LIST_NAME}&quot;</span>{" "}
+          còn dùng thêm cho nút nhanh ở Đơn hàng. Thêm gói mới hoặc sửa giá ở đây là áp dụng ngay,
+          không cần chờ dev.
         </p>
       </div>
 
@@ -228,15 +240,9 @@ export default function CustomListsPage() {
                         <div>
                           {l.name} <span className="text-xs text-slate-400">({l.items.length})</span>
                         </div>
-                        {l.name === WIRED_LIST_NAME ? (
-                          <span className="mt-0.5 inline-block rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            Đang dùng tại: {WIRED_LIST_USAGE}
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 inline-block rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                            Chưa áp dụng ở đâu
-                          </span>
-                        )}
+                        <span className="mt-0.5 inline-block rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Đang dùng tại: {listUsageLabel(l.name)}
+                        </span>
                       </button>
                       <div className="flex items-center gap-0.5">
                         <button

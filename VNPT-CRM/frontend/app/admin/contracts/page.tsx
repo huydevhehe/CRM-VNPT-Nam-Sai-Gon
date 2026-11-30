@@ -43,7 +43,7 @@ import {
   ContractPaymentDto,
 } from "@/lib/api/contracts.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
-import { getCustomLists, type CustomListItem } from "@/lib/api/custom-lists.api";
+import { getCustomLists, type CustomListItem, type CustomList } from "@/lib/api/custom-lists.api";
 import { getCustomers, createCustomer, getCtvOptions as getCustomerCtvOptions, CtvOption as CustomerCtvOption } from "@/lib/api/customers.api";
 import { getStaff } from "@/lib/api/staff.api";
 import { getTerritories } from "@/lib/api/territories.api";
@@ -303,6 +303,7 @@ export default function ContractsPage() {
   const [deletingOrder, setDeletingOrder] = useState<ContractRecord | null>(null);
   const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
   const [installFeeOptions, setInstallFeeOptions] = useState<CustomListItem[]>([]);
+  const [serviceCatalog, setServiceCatalog] = useState<CustomList[]>([]);
   const [showInstallFeeMenu, setShowInstallFeeMenu] = useState(false);
   const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
   const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
@@ -414,6 +415,7 @@ export default function ContractsPage() {
       if (listsRes.status === "fulfilled") {
         const installFeeList = listsRes.value.find((l) => l.name === INSTALL_FEE_LIST_NAME);
         setInstallFeeOptions(installFeeList?.items.filter((i) => i.active && i.price !== null) ?? []);
+        setServiceCatalog(listsRes.value.filter((l) => l.name !== INSTALL_FEE_LIST_NAME));
       }
     });
     return () => {
@@ -1699,7 +1701,10 @@ export default function ContractsPage() {
                       data-testid={`order-item-row-${idx}`}
                       className="grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/50 p-2 sm:grid-cols-12 sm:items-end"
                     >
-                      <div className="sm:col-span-2">
+                      <div className="flex items-end pb-1.5 text-[11px] font-bold text-slate-400 sm:col-span-1">
+                        {idx + 1}
+                      </div>
+                      <div className="sm:col-span-1">
                         <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">Loại</label>
                         <select
                           data-testid={`item-line-type-${idx}`}
@@ -1757,6 +1762,42 @@ export default function ContractsPage() {
                           placeholder="VD: FiberVNN, TOKEN..."
                           className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                         />
+                        {item.lineType === "service" && serviceCatalog.length > 0 && (
+                          <select
+                            data-testid={`item-catalog-pick-${idx}`}
+                            value=""
+                            onChange={(e) => {
+                              const [listId, itemId] = e.target.value.split("::");
+                              const list = serviceCatalog.find((l) => l.id === listId);
+                              const catalogItem = list?.items.find((i) => i.id === itemId);
+                              if (!list || !catalogItem) return;
+                              const next = [...form.items];
+                              next[idx] = {
+                                ...item,
+                                serviceName: list.name,
+                                packageName: catalogItem.value,
+                                unitPrice:
+                                  catalogItem.price !== null ? String(catalogItem.price) : item.unitPrice,
+                              };
+                              setForm({ ...form, items: next });
+                            }}
+                            className="mt-1 w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
+                          >
+                            <option value="">— Chọn từ danh mục Sản phẩm/Dịch vụ —</option>
+                            {serviceCatalog.map((list) => (
+                              <optgroup key={list.id} label={list.name}>
+                                {list.items
+                                  .filter((i) => i.active)
+                                  .map((i) => (
+                                    <option key={i.id} value={`${list.id}::${i.id}`}>
+                                      {i.value}
+                                      {i.price !== null ? ` (${i.price.toLocaleString("vi-VN")}đ)` : ""}
+                                    </option>
+                                  ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        )}
                       </div>
                       {item.lineType === "service" ? (
                         <>
