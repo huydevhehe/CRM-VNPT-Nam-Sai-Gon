@@ -45,6 +45,7 @@ export interface LeadRow {
   pending_created_at: string | null;
   note?: string | null;
   email?: string | null;
+  failure_reason?: string | null;
 }
 
 export interface PendingStageRequestDto {
@@ -73,6 +74,8 @@ export interface LeadRecordDto {
   channelSourceName: string | null;
   channelSourceKind: string | null;
   note: string | null;
+  /** Lý do thất bại — chỉ có giá trị khi status = "Thất bại". */
+  failureReason: string | null;
   /** Yêu cầu quay lại bước trước đang chờ Admin duyệt (nếu có). */
   pendingStageRequest: PendingStageRequestDto | null;
 }
@@ -163,6 +166,7 @@ function toLeadRecord(row: LeadRow): LeadRecordDto {
     channelSourceName: row.channel_source_name ?? null,
     channelSourceKind: row.channel_source_kind ?? null,
     note: row.note ?? null,
+    failureReason: row.failure_reason ?? null,
     pendingStageRequest: row.pending_request_id
       ? {
           id: row.pending_request_id,
@@ -511,7 +515,12 @@ export class LeadService {
    * Đổi trạng thái. Nhân viên chỉ được đi tiến (hoặc sang Thất bại từ bước 0-2);
    * lùi bước bị chặn 409 và phải gửi yêu cầu cho Admin. Admin đổi tự do.
    */
-  async updateStatus(id: string, status: string, actor: LeadActor): Promise<LeadRecordDto> {
+  async updateStatus(
+    id: string,
+    status: string,
+    actor: LeadActor,
+    failureReason?: string | null
+  ): Promise<LeadRecordDto> {
     if (!status) {
       throw new LeadServiceError("Thiếu trạng thái cần cập nhật", 400);
     }
@@ -537,10 +546,15 @@ export class LeadService {
       throw new LeadServiceError(BACKWARD_BLOCKED_MESSAGE, 409);
     }
 
+    const trimmedReason = typeof failureReason === "string" ? failureReason.trim() : "";
+    if (status === "Thất bại" && !trimmedReason) {
+      throw new LeadServiceError("Vui lòng nhập lý do thất bại", 400);
+    }
+
     // Điều kiện status = current để hai thao tác đồng thời không lách được quy tắc.
     const result = await run(
-      "UPDATE leads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IS NOT DISTINCT FROM ?",
-      [status, id, existing[0].status]
+      "UPDATE leads SET status = ?, failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IS NOT DISTINCT FROM ?",
+      [status, status === "Thất bại" ? trimmedReason : null, id, existing[0].status]
     );
     if (result.changes === 0) {
       throw new LeadServiceError("Trạng thái Lead vừa được người khác thay đổi, vui lòng tải lại trang", 409);

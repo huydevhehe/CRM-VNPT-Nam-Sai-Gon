@@ -397,3 +397,68 @@ test("update: sửa được email, và xóa trống email bằng chuỗi rỗng
   const cleared = await service.update(lead.id, { email: "" }, { isAdmin: true, name: "Admin Test" });
   assert.equal(cleared.email, null);
 });
+
+test("updateStatus: chuyển sang Thất bại không có lý do bị từ chối", async () => {
+  const suffix = Date.now();
+  const staffName = `AM Fail Test A ${suffix}`;
+  await run("INSERT INTO staff (id, name, code, role, status) VALUES (?, ?, ?, ?, ?)", [
+    `STF-FAIL-A-${suffix}`,
+    staffName,
+    `CODE-FAIL-A-${suffix}`,
+    "AM",
+    "Đang hoạt động",
+  ]);
+
+  const service = new LeadService();
+  const lead = await service.create({
+    customerName: `KH Lead Fail No Reason ${suffix}`,
+    phone: `090${String(suffix).slice(-7)}`,
+    group: "Lead KH mới",
+    channel: "Online",
+    channelSourceId: ONLINE_SOURCE_ID,
+    staffName,
+  });
+
+  await assert.rejects(
+    async () => {
+      await service.updateStatus(lead.id, "Thất bại", { isAdmin: true, name: "Admin Test" });
+    },
+    (err: any) => {
+      assert.ok(err instanceof LeadServiceError);
+      assert.equal(err.message, "Vui lòng nhập lý do thất bại");
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+});
+
+test("updateStatus: chuyển sang Thất bại có lý do thì lưu lại failureReason", async () => {
+  const suffix = Date.now();
+  const staffName = `AM Fail Test B ${suffix}`;
+  await run("INSERT INTO staff (id, name, code, role, status) VALUES (?, ?, ?, ?, ?)", [
+    `STF-FAIL-B-${suffix}`,
+    staffName,
+    `CODE-FAIL-B-${suffix}`,
+    "AM",
+    "Đang hoạt động",
+  ]);
+
+  const service = new LeadService();
+  const lead = await service.create({
+    customerName: `KH Lead Fail With Reason ${suffix}`,
+    phone: `090${String(suffix).slice(-7)}`,
+    group: "Lead KH mới",
+    channel: "Online",
+    channelSourceId: ONLINE_SOURCE_ID,
+    staffName,
+  });
+
+  const updated = await service.updateStatus(
+    lead.id,
+    "Thất bại",
+    { isAdmin: true, name: "Admin Test" },
+    "Khách không còn nhu cầu"
+  );
+  assert.equal(updated.status, "Thất bại");
+  assert.equal(updated.failureReason, "Khách không còn nhu cầu");
+});

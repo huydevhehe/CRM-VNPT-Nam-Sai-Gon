@@ -100,6 +100,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("leads", "referred_by_ctv_id", "TEXT");
   await ensureColumn("leads", "note", "TEXT");
   await ensureColumn("leads", "email", "TEXT"); // không bắt buộc nhập
+  await ensureColumn("leads", "failure_reason", "TEXT"); // bắt buộc nhập khi chuyển sang "Thất bại"
 
   await ensureColumn("contracts", "territory_id", "TEXT");
   await ensureColumn("contracts", "referred_by_ctv_id", "TEXT");

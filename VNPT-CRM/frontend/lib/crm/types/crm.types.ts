@@ -148,6 +148,8 @@ export interface LeadRecord {
   channelSourceName?: string | null;
   channelSourceKind?: "online" | "partner" | null;
   note?: string | null;
+  /** Lý do thất bại — chỉ có giá trị khi status = "Thất bại". */
+  failureReason?: string | null;
   /** Yêu cầu quay lại bước trước đang chờ Admin duyệt. */
   pendingStageRequest?: LeadPendingStageRequest | null;
 }
