@@ -234,7 +234,7 @@ test.describe("API /api/ctv — dữ liệu theo từng CTV", () => {
       expect(assign.status()).toBe(200);
       const patchStatus = await request.patch(`${API_URL}/leads/${lead.id}/status`, {
         headers: bearer(adminToken),
-        data: { status },
+        data: status === "Thất bại" ? { status, failureReason: "E2E test - lý do thất bại" } : { status },
       });
       expect(patchStatus.status()).toBe(200);
     }
