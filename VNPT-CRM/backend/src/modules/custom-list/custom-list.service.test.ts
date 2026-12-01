@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as XLSX from "xlsx";
 import { initDatabase, run } from "../../database/db.js";
 import { applySchemaExtensions } from "../../database/schema-extensions.js";
 import { CustomListService, CustomListError } from "./custom-list.service.js";
@@ -188,6 +189,62 @@ test("removeList xóa cả danh mục lẫn các giá trị bên trong", async (
 
   const all = await service.listAll();
   assert.equal(all.length, 0);
+});
+
+function buildExcel(rows: Record<string, unknown>[]): Buffer {
+  const sheet = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet, "Sheet1");
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+test("importExcel: tự tạo danh mục theo Loại hình, thêm Gói kèm giá/VAT/đối tượng", async () => {
+  await resetTestData();
+  const buffer = buildExcel([
+    { "Loại hình": "Internet Wifi VNPT", "Đối tượng": "Doanh nghiệp", Gói: "Fiber Xtra 2", "Đơn giá": 500000, "Thuế VAT": 10 },
+    { "Loại hình": "Internet Wifi VNPT", "Đối tượng": "Cá nhân", Gói: "HomeSpray", "Đơn giá": 250000, "Thuế VAT": 8 },
+    { "Loại hình": "VNPT BHXH", "Đối tượng": "Doanh nghiệp", Gói: "VNPT-VAN 10 - 18 tháng", "Đơn giá": 200000, "Thuế VAT": 8 },
+  ]);
+
+  const result = await service.importExcel(buffer);
+  assert.equal(result.listsCreated, 2);
+  assert.equal(result.itemsCreated, 3);
+  assert.equal(result.itemsUpdated, 0);
+  assert.deepEqual(result.errors, []);
+
+  const all = await service.listAll();
+  const wifi = all.find((l) => l.name === "Internet Wifi VNPT");
+  assert.ok(wifi);
+  assert.equal(wifi!.items.length, 2);
+  const xtra2 = wifi!.items.find((i) => i.value === "Fiber Xtra 2");
+  assert.equal(xtra2?.price, 500000);
+  assert.equal(xtra2?.vatPercent, 10);
+  assert.equal(xtra2?.categoryNote, "Doanh nghiệp");
+
+  const bhxh = all.find((l) => l.name === "VNPT BHXH");
+  assert.equal(bhxh?.items.length, 1);
+});
+
+test("importExcel: import lại Gói trùng tên thì CẬP NHẬT giá, không tạo trùng; bỏ qua dòng thiếu dữ liệu", async () => {
+  await resetTestData();
+  const list = await service.createList("Internet Wifi VNPT");
+  await service.addItem(list.id, "Fiber Xtra 2", 400000);
+
+  const buffer = buildExcel([
+    { "Loại hình": "Internet Wifi VNPT", Gói: "Fiber Xtra 2", "Đơn giá": 500000, "Thuế VAT": 10 },
+    { "Loại hình": "", Gói: "Thiếu loại hình", "Đơn giá": 1000 },
+  ]);
+
+  const result = await service.importExcel(buffer);
+  assert.equal(result.listsCreated, 0);
+  assert.equal(result.itemsCreated, 0);
+  assert.equal(result.itemsUpdated, 1);
+  assert.equal(result.errors.length, 1);
+
+  const after = await service.getList(list.id);
+  assert.equal(after?.items.length, 1);
+  assert.equal(after?.items[0].price, 500000);
+  assert.equal(after?.items[0].vatPercent, 10);
 });
 
 test("listAll trả về danh mục kèm theo các giá trị của nó", async () => {

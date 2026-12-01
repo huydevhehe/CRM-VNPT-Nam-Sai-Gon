@@ -1,3 +1,4 @@
+import * as XLSX from "xlsx";
 import { query, run, transaction } from "../../database/db.js";
 
 export class CustomListError extends Error {
@@ -318,5 +319,142 @@ export class CustomListService {
       throw new CustomListError("Không tìm thấy mục trong danh mục", 404);
     }
     await run("DELETE FROM custom_list_items WHERE id = ?", [itemId]);
+  }
+
+  /**
+   * Nhập hàng loạt Gói cước từ file Excel (bảng giá kiểu "Loại hình / Đối
+   * tượng / Gói / Đơn giá / Thuế VAT" theo feedback Khoa gửi 02/12). Mỗi dòng
+   * "Loại hình" khác nhau tự tạo 1 danh mục (nếu chưa có); "Gói" trùng tên
+   * trong cùng danh mục thì CẬP NHẬT giá/VAT/đối tượng thay vì tạo trùng.
+   */
+  async importExcel(fileBuffer: Buffer): Promise<{
+    listsCreated: number;
+    itemsCreated: number;
+    itemsUpdated: number;
+    errors: string[];
+  }> {
+    const workbook = XLSX.read(fileBuffer, { type: "buffer" });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+    let listsCreated = 0;
+    let itemsCreated = 0;
+    let itemsUpdated = 0;
+    const errors: string[] = [];
+    const listIdByName = new Map<string, string>();
+
+    for (let i = 0; i < rawRows.length; i++) {
+      const row = rawRows[i];
+      const listName = String(row["Loại hình"] ?? row["LOAI_HINH"] ?? "").trim();
+      const itemValue = String(
+        row["Gói"] ?? row["Gói cước"] ?? row["GOI"] ?? row["Goi cuoc"] ?? ""
+      ).trim();
+
+      if (!listName || !itemValue) {
+        errors.push(`Dòng ${i + 2}: Thiếu "Loại hình" hoặc "Gói", đã bỏ qua`);
+        continue;
+      }
+
+      const rawPrice = row["Đơn giá"] ?? row["Đơn giá (Chưa gồm thuế VAT)"] ?? row["DON_GIA"];
+      const rawVat = row["Thuế VAT"] ?? row["VAT"] ?? row["% VAT"] ?? row["THUE_VAT"];
+      const categoryNoteRaw = String(row["Đối tượng"] ?? row["DOI_TUONG"] ?? "").trim();
+
+      let price: number | undefined;
+      if (rawPrice !== undefined && rawPrice !== null && rawPrice !== "") {
+        const num = Number(rawPrice);
+        if (!Number.isFinite(num) || num < 0) {
+          errors.push(`Dòng ${i + 2}: Đơn giá không hợp lệ, bỏ qua giá trị này`);
+        } else {
+          price = num;
+        }
+      }
+
+      let vatPercent: number | undefined;
+      if (rawVat !== undefined && rawVat !== null && rawVat !== "") {
+        let num = Number(String(rawVat).replace("%", "").trim());
+        if (Number.isFinite(num) && num > 0 && num <= 1) {
+          num *= 100; // 0.1 -> 10 (%)
+        }
+        if (!Number.isFinite(num) || num < 0 || num > 100) {
+          errors.push(`Dòng ${i + 2}: Thuế VAT không hợp lệ, bỏ qua giá trị này`);
+        } else {
+          vatPercent = num;
+        }
+      }
+
+      let listId = listIdByName.get(listName);
+      if (!listId) {
+        const existingList = await query<{ id: string }>("SELECT id FROM custom_lists WHERE name = ?", [
+          listName,
+        ]);
+        if (existingList.length) {
+          listId = existingList[0].id;
+        } else {
+          listId = `CLIST-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+          await run("INSERT INTO custom_lists (id, name, created_at) VALUES (?, ?, ?)", [
+            listId,
+            listName,
+            new Date().toISOString(),
+          ]);
+          listsCreated++;
+        }
+        listIdByName.set(listName, listId);
+      }
+
+      const existingItem = await query<{ id: string }>(
+        "SELECT id FROM custom_list_items WHERE list_id = ? AND value = ?",
+        [listId, itemValue]
+      );
+
+      if (existingItem.length) {
+        const sets: string[] = [];
+        const params: unknown[] = [];
+        if (price !== undefined) {
+          sets.push("price = ?");
+          params.push(price);
+        }
+        if (vatPercent !== undefined) {
+          sets.push("vat_percent = ?");
+          params.push(vatPercent);
+        }
+        if (categoryNoteRaw) {
+          sets.push("category_note = ?");
+          params.push(categoryNoteRaw);
+        }
+        if (sets.length) {
+          await run(`UPDATE custom_list_items SET ${sets.join(", ")} WHERE id = ?`, [
+            ...params,
+            existingItem[0].id,
+          ]);
+          itemsUpdated++;
+        }
+        continue;
+      }
+
+      const max = await query<{ max: number | null }>(
+        "SELECT MAX(sort_order) AS max FROM custom_list_items WHERE list_id = ?",
+        [listId]
+      );
+      const sortOrder = Number(max[0]?.max ?? 0) + 1;
+      const id = `CLITEM-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+      await run(
+        `INSERT INTO custom_list_items
+          (id, list_id, value, active, sort_order, created_at, price, vat_percent, category_note)
+         VALUES (?, ?, ?, TRUE, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          listId,
+          itemValue,
+          sortOrder,
+          new Date().toISOString(),
+          price ?? null,
+          vatPercent ?? null,
+          categoryNoteRaw || null,
+        ]
+      );
+      itemsCreated++;
+    }
+
+    return { listsCreated, itemsCreated, itemsUpdated, errors };
   }
 }

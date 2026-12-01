@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { FileSpreadsheet, ListPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   addCustomListItem,
   createCustomList,
   deleteCustomList,
   deleteCustomListItem,
   getCustomLists,
+  importCustomListExcel,
   renameCustomList,
   updateCustomListItem,
   type CustomList,
+  type ImportCustomListResult,
 } from "@/lib/api/custom-lists.api";
+
+/** Gợi ý nhanh cho ô "Loại hình/đối tượng" — vẫn gõ tay tự do được, không bắt buộc. */
+const CATEGORY_NOTE_SUGGESTIONS = ["Doanh nghiệp", "Cá nhân"];
+
+function computeVatAmounts(price: number | null, vatPercent: number | null) {
+  if (price === null || vatPercent === null) return null;
+  const taxAmount = Math.round((price * vatPercent) / 100);
+  return { taxAmount, priceWithVat: price + taxAmount };
+}
 
 /**
  * Danh mục đúng tên này còn được QuoteModal.tsx dùng riêng làm "chọn nhanh
@@ -59,6 +70,9 @@ export default function CustomListsPage() {
   const [editingItemDiscount, setEditingItemDiscount] = useState("");
   const [editingItemVat, setEditingItemVat] = useState("");
   const [editingItemCategoryNote, setEditingItemCategoryNote] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportCustomListResult | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function reload() {
     setLoading(true);
@@ -182,6 +196,24 @@ export default function CustomListsPage() {
     }
   }
 
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImporting(true);
+    setError(null);
+    setImportResult(null);
+    try {
+      const result = await importCustomListExcel(file);
+      setImportResult(result);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Import thất bại");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function handleDeleteItem(itemId: string, value: string) {
     if (!selected) return;
     if (!window.confirm(`Xóa giá trị "${value}"?`)) return;
@@ -200,20 +232,65 @@ export default function CustomListsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-bold text-slate-900">Sản phẩm / Dịch vụ</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Nơi Admin tự thêm/sửa các danh sách lựa chọn dùng ở nơi khác trong hệ thống — không cần
-          dev sửa code. Mọi danh mục ở đây đều hiện ra để chọn nhanh ở dòng dịch vụ khi tạo{" "}
-          <span className="font-semibold text-slate-700">Đơn hàng</span> (chọn 1 gói sẽ tự điền tên
-          dịch vụ, gói cước và đơn giá, vẫn sửa tay được sau đó). Riêng danh mục{" "}
-          <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span> còn
-          dùng thêm ở <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, và
-          danh mục <span className="font-semibold text-slate-700">&quot;{INSTALL_FEE_LIST_NAME}&quot;</span>{" "}
-          còn dùng thêm cho nút nhanh ở Đơn hàng. Thêm gói mới hoặc sửa giá ở đây là áp dụng ngay,
-          không cần chờ dev.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900">Sản phẩm / Dịch vụ</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Nơi Admin tự thêm/sửa các danh sách lựa chọn dùng ở nơi khác trong hệ thống — không cần
+            dev sửa code. Mọi danh mục ở đây đều hiện ra để chọn nhanh ở dòng dịch vụ khi tạo{" "}
+            <span className="font-semibold text-slate-700">Đơn hàng</span> (chọn 1 gói sẽ tự điền tên
+            dịch vụ, gói cước và đơn giá, vẫn sửa tay được sau đó). Riêng danh mục{" "}
+            <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span> còn
+            dùng thêm ở <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, và
+            danh mục <span className="font-semibold text-slate-700">&quot;{INSTALL_FEE_LIST_NAME}&quot;</span>{" "}
+            còn dùng thêm cho nút nhanh ở Đơn hàng. Thêm gói mới hoặc sửa giá ở đây là áp dụng ngay,
+            không cần chờ dev.
+          </p>
+        </div>
+        <div className="shrink-0">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            className="hidden"
+            onChange={handleImportFile}
+          />
+          <button
+            type="button"
+            disabled={importing}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1.5 rounded-lg border border-vnpt bg-white px-3 py-1.5 text-xs font-bold text-vnpt hover:bg-sky-50 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            {importing ? "Đang nhập..." : "Nhập từ Excel"}
+          </button>
+          <p className="mt-1 max-w-[220px] text-right text-[11px] text-slate-400">
+            Cột: Loại hình, Đối tượng, Gói, Đơn giá, Thuế VAT. Loại hình tự tạo danh mục mới, Gói
+            trùng tên thì cập nhật giá.
+          </p>
+        </div>
       </div>
+
+      {importResult && (
+        <div className="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <div className="flex items-center justify-between">
+            <span>
+              Đã nhập xong: tạo mới {importResult.listsCreated} danh mục, {importResult.itemsCreated}{" "}
+              gói mới, cập nhật {importResult.itemsUpdated} gói đã có.
+            </span>
+            <button onClick={() => setImportResult(null)} aria-label="Đóng">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {importResult.errors.length > 0 && (
+            <ul className="max-h-32 list-inside list-disc overflow-y-auto text-xs text-amber-700">
+              {importResult.errors.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -370,6 +447,7 @@ export default function CustomListsPage() {
                               className="w-20 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-vnpt focus:outline-none"
                             />
                             <input
+                              list="category-note-suggestions"
                               value={editingItemCategoryNote}
                               onChange={(e) => setEditingItemCategoryNote(e.target.value)}
                               placeholder="Loại hình/đối tượng"
@@ -401,6 +479,15 @@ export default function CustomListsPage() {
                             {item.vatPercent !== null && (
                               <span className="ml-2 text-xs text-slate-400">VAT {item.vatPercent}%</span>
                             )}
+                            {(() => {
+                              const amounts = computeVatAmounts(item.price, item.vatPercent);
+                              if (!amounts) return null;
+                              return (
+                                <span className="ml-2 text-xs font-medium text-emerald-600">
+                                  Đã gồm thuế: {amounts.priceWithVat.toLocaleString("vi-VN")} ₫
+                                </span>
+                              );
+                            })()}
                             {item.categoryNote && (
                               <span className="ml-2 text-xs italic text-slate-400">{item.categoryNote}</span>
                             )}
@@ -501,6 +588,7 @@ export default function CustomListsPage() {
                       className="w-28 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                     />
                     <input
+                      list="category-note-suggestions"
                       data-testid="new-item-category-note"
                       value={newItemCategoryNote}
                       onChange={(e) => setNewItemCategoryNote(e.target.value)}
@@ -514,6 +602,12 @@ export default function CustomListsPage() {
           </div>
         </div>
       )}
+
+      <datalist id="category-note-suggestions">
+        {CATEGORY_NOTE_SUGGESTIONS.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
     </div>
   );
 }
