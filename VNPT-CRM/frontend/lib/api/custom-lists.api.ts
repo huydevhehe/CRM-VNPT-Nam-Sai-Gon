@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiFetchRaw } from "./client";
 
 export interface CustomListItem {
   id: string;
@@ -77,4 +77,35 @@ export function updateCustomListItem(
 
 export async function deleteCustomListItem(itemId: string): Promise<void> {
   await apiFetch<void>(`/custom-lists/items/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+}
+
+export interface ImportCustomListResult {
+  listsCreated: number;
+  itemsCreated: number;
+  itemsUpdated: number;
+  errors: string[];
+}
+
+/**
+ * Gọi `POST /api/custom-lists/import` (multipart/form-data qua multer) — nhập
+ * hàng loạt Gói cước từ Excel (cột: Loại hình, Đối tượng, Gói, Đơn giá, Thuế
+ * VAT). Endpoint trả thẳng `{success, listsCreated, ...}` (không bọc trong
+ * `data`), nên dùng `apiFetchRaw` thay vì `apiFetch`.
+ */
+export async function importCustomListExcel(file: File): Promise<ImportCustomListResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const payload = await apiFetchRaw<
+    ({ success: true } & ImportCustomListResult) | { success: false; message: string } | undefined
+  >("/custom-lists/import", {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!payload || payload.success === false) {
+    throw new Error((payload as { message?: string } | undefined)?.message || "Import thất bại");
+  }
+
+  return payload;
 }
