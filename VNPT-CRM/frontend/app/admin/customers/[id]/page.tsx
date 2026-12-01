@@ -317,9 +317,9 @@ export default function CustomerDetailPage() {
         </div>
       </section>
 
-      {/* Thông tin chung */}
-      <CollapsibleSection title="Thông tin chung">
-        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+      {/* Thông tin chung / Đại diện pháp luật / Liên hệ / Thanh toán — 1 hàng 4 cột */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <InfoColumn title="Thông tin chung">
           <InfoItem label="Mã khách hàng" value={customer.customerCode} />
           <InfoItem label="MST / CCCD" value={customer.identityCode} />
           <InfoItem
@@ -361,29 +361,31 @@ export default function CustomerDetailPage() {
                 : undefined
             }
           />
-          <InfoItem label="Địa chỉ" value={customer.address} className="sm:col-span-3" />
-          <InfoItem label="Ghi chú" value={customer.note} className="sm:col-span-3" />
-        </div>
-      </CollapsibleSection>
+          <InfoItem label="Địa chỉ" value={customer.address} />
+          <InfoItem label="Ghi chú" value={customer.note} />
+        </InfoColumn>
 
-      {/* Liên hệ & thanh toán */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <CollapsibleSection title="Thông tin liên hệ">
-          <div className="space-y-2 text-xs">
-            <InfoItem label="Họ tên" value={customer.contactName} />
-            <InfoItem label="Chức vụ" value={customer.contactTitle} />
-            <InfoItem label="Số điện thoại" value={customer.phone} />
-            <InfoItem label="Email" value={customer.contactEmail} />
-          </div>
-        </CollapsibleSection>
-        <CollapsibleSection title="Thông tin thanh toán">
-          <div className="space-y-2 text-xs">
-            <InfoItem label="Họ tên" value={customer.billingName} />
-            <InfoItem label="Số điện thoại" value={customer.billingPhone} />
-            <InfoItem label="Email" value={customer.billingEmail} />
-            <InfoItem label="Mã TT" value={customer.paymentCode} />
-          </div>
-        </CollapsibleSection>
+        <InfoColumn title="Đại diện pháp luật">
+          <InfoItem label="Họ tên" value={customer.representativeName} />
+          <InfoItem label="Chức vụ" value={customer.representativeTitle} />
+          <InfoItem label="Số CCCD/Hộ chiếu" value={customer.representativeIdNumber} />
+          <InfoItem label="Ngày cấp" value={customer.representativeIdIssuedAt} />
+          <InfoItem label="Nơi cấp" value={customer.representativeIdIssuedPlace} />
+        </InfoColumn>
+
+        <InfoColumn title="Thông tin liên hệ">
+          <InfoItem label="Họ tên" value={customer.contactName} />
+          <InfoItem label="Chức vụ" value={customer.contactTitle} />
+          <InfoItem label="Số điện thoại" value={customer.phone} />
+          <InfoItem label="Email" value={customer.contactEmail} />
+        </InfoColumn>
+
+        <InfoColumn title="Thông tin thanh toán">
+          <InfoItem label="Họ tên" value={customer.billingName} />
+          <InfoItem label="Số điện thoại" value={customer.billingPhone} />
+          <InfoItem label="Email" value={customer.billingEmail} />
+          <InfoItem label="Mã TT" value={customer.paymentCode} />
+        </InfoColumn>
       </div>
 
       {/* Giấy tờ */}
@@ -510,6 +512,16 @@ function StatCard({
         {hint && <div className="text-[10px] text-slate-400">{hint}</div>}
       </div>
     </div>
+  );
+}
+
+/** 1 cột trong layout "Thông tin chung / Đại diện pháp luật / Liên hệ / Thanh toán" (1 hàng 4 cột, luôn hiện, không gập). */
+function InfoColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <h3 className="mb-3 text-sm font-bold text-slate-900">{title}</h3>
+      <div className="space-y-2.5 text-xs">{children}</div>
+    </section>
   );
 }
 
