@@ -184,9 +184,20 @@ jobs:
             "$SSH_USER@$SSH_HOST" "bash -l -s" <<EOF
           set -euo pipefail
           cd "$DEPLOY_PATH"
+          # Mẫu Word trong backend/templates có thể đã được Admin tự thay tay
+          # trực tiếp trên server (không qua Git) — backup trước khi
+          # "reset --hard" rồi phục hồi lại sau, để deploy không xóa mất.
+          TEMPLATES_BACKUP="/tmp/vnpt-templates-backup-\$(date +%s)"
+          if [ -d VNPT-CRM/backend/templates ]; then
+            cp -r VNPT-CRM/backend/templates "\$TEMPLATES_BACKUP"
+          fi
           git fetch origin main
           git checkout main
           git reset --hard origin/main
+          if [ -d "\$TEMPLATES_BACKUP" ]; then
+            cp -rf "\$TEMPLATES_BACKUP"/. VNPT-CRM/backend/templates/
+            rm -rf "\$TEMPLATES_BACKUP"
+          fi
           (cd VNPT-CRM/backend && ./deploy.sh)
           (cd VNPT-CRM/frontend && ./deploy.sh)
           pm2 status
