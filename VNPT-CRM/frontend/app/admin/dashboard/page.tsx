@@ -18,6 +18,7 @@ import {
   getDashboardSummary,
   DashboardKpis,
   DashboardTerritorySummary,
+  DashboardOrderSummary,
 } from "@/lib/api/dashboard.api";
 import {
   ResponsiveContainer,
@@ -47,6 +48,7 @@ export default function AdminDashboardPage() {
   const [kpis, setKpis] = useState<DashboardKpis | null>(null);
   const [territorySummary, setTerritorySummary] =
     useState<DashboardTerritorySummary | null>(null);
+  const [orderSummary, setOrderSummary] = useState<DashboardOrderSummary | null>(null);
   const [staffList, setStaffList] = useState<StaffRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export default function AdminDashboardPage() {
           setKpis(summary.kpis);
           setTerritorySummary(summary.territorySummary);
           setStaffList(summary.staffList);
+          setOrderSummary(summary.orderSummary);
         }
       } catch (err) {
         if (isMounted) {
@@ -273,28 +276,64 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Warnings & Expiration summary */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Board báo cáo Đơn hàng: theo nhóm dịch vụ + trạng thái thanh toán — số thật từ bảng contracts */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">
-              Hợp đồng & Doanh thu
-            </h3>
-            <span className="text-xs font-bold text-vnpt">126 hợp đồng</span>
+            <h3 className="text-sm font-bold text-slate-900">Đơn hàng theo nhóm dịch vụ</h3>
+            <span className="text-xs font-bold text-vnpt">
+              {loading ? "..." : `${orderSummary?.total ?? 0} đơn`}
+            </span>
           </div>
           <div className="mt-4 space-y-2 text-xs">
-            <div className="flex justify-between py-1 border-b border-slate-50">
+            {loading ? (
+              <p className="text-slate-400">Đang tải...</p>
+            ) : !orderSummary || orderSummary.byServiceGroup.length === 0 ? (
+              <p className="text-slate-400">Chưa có đơn hàng nào.</p>
+            ) : (
+              orderSummary.byServiceGroup.map((g) => (
+                <div key={g.group} className="flex justify-between py-1 border-b border-slate-50 last:border-b-0">
+                  <span className="text-slate-500">{g.group}</span>
+                  <span className="font-bold text-slate-800">{g.count}</span>
+                </div>
+              ))
+            )}
+            <div className="flex justify-between py-1 pt-2 border-t border-slate-100">
               <span className="text-slate-500">Triển khai hoàn tất</span>
-              <span className="font-bold text-emerald-600">89</span>
+              <span className="font-bold text-emerald-600">
+                {loading ? "..." : (orderSummary?.deploymentCompleteCount ?? 0)}
+              </span>
             </div>
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Đã thanh toán</span>
-              <span className="font-bold text-slate-800">102</span>
-            </div>
-            <div className="flex justify-between py-1">
-              <span className="text-slate-500">Hồ sơ hoàn thiện</span>
-              <span className="font-bold text-slate-800">114</span>
-            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900">Đơn hàng theo thanh toán</h3>
+          </div>
+          <div className="mt-4 space-y-2 text-xs">
+            {loading ? (
+              <p className="text-slate-400">Đang tải...</p>
+            ) : !orderSummary || orderSummary.byPaymentStatus.length === 0 ? (
+              <p className="text-slate-400">Chưa có đơn hàng nào.</p>
+            ) : (
+              orderSummary.byPaymentStatus.map((p) => (
+                <div key={p.status} className="flex justify-between py-1 border-b border-slate-50 last:border-b-0">
+                  <span className="text-slate-500">{p.status}</span>
+                  <span
+                    className={`font-bold ${
+                      p.status === "Đã thanh toán"
+                        ? "text-emerald-600"
+                        : p.status === "Tạm ứng"
+                          ? "text-amber-600"
+                          : "text-slate-800"
+                    }`}
+                  >
+                    {p.count}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
