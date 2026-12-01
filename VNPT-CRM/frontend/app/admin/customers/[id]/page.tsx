@@ -46,6 +46,7 @@ import CustomerForm, {
 } from "@/components/admin/customer/CustomerForm";
 import CustomerDocuments from "@/components/admin/customer/CustomerDocuments";
 import CustomerServices from "@/components/admin/customer/CustomerServices";
+import InvoicePortalInfo from "@/components/admin/customer/InvoicePortalInfo";
 import QuoteModal from "@/components/admin/customer/QuoteModal";
 
 export default function CustomerDetailPage() {
@@ -390,9 +391,19 @@ export default function CustomerDetailPage() {
         </InfoColumn>
       </div>
 
-      {/* Giấy tờ */}
+      {/* Giấy tờ đính kèm / Thông tin trang hóa đơn — 2 cột */}
       <CollapsibleSection title="Giấy tờ đính kèm">
-        <CustomerDocuments customerId={customerId} canDelete={isAdmin} />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div>
+            <CustomerDocuments customerId={customerId} canDelete={isAdmin} />
+          </div>
+          <div>
+            <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+              Thông tin trang hóa đơn
+            </h4>
+            <InvoicePortalInfo services={services ?? []} isAdmin={isAdmin} />
+          </div>
+        </div>
       </CollapsibleSection>
 
       {/* Dịch vụ đang dùng */}
