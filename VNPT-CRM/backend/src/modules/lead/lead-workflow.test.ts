@@ -136,7 +136,15 @@ test("Nhân viên: đi tiến (kể cả nhảy cách bước) và sang Thất b
   }
 
   const fail = await newLead(AM_A.name, "that-bai");
-  assert.equal((await call(AM_A, "PATCH", `/leads/${fail}/status`, { status: "Thất bại" })).status, 200);
+  assert.equal(
+    (
+      await call(AM_A, "PATCH", `/leads/${fail}/status`, {
+        status: "Thất bại",
+        failureReason: "Test - khách không có nhu cầu",
+      })
+    ).status,
+    200
+  );
   assert.equal((await call(AM_A, "PATCH", `/leads/${fail}/status`, { status: "Chốt thành công" })).status, 409);
   assert.equal((await call(AM_A, "PATCH", `/leads/${fail}/status`, { status: "Mới tiếp nhận" })).status, 409);
   assert.equal(await statusOf(fail), "Thất bại");
@@ -149,7 +157,11 @@ test("Admin đổi sang bất kỳ trạng thái nào, kể cả lùi bước, v
   await call(AM_A, "PATCH", `/leads/${id}/status`, { status: "Chốt thành công" });
 
   for (const target of ["Mới tiếp nhận", "Thất bại", "Chốt thành công", "Đã liên hệ", "Đang tư vấn"]) {
-    const res = await call(ADMIN, "PATCH", `/leads/${id}/status`, { status: target });
+    const body: { status: string; failureReason?: string } = { status: target };
+    if (target === "Thất bại") {
+      body.failureReason = "Test - lý do thất bại";
+    }
+    const res = await call(ADMIN, "PATCH", `/leads/${id}/status`, body);
     assert.equal(res.status, 200, target);
     assert.equal(await statusOf(id), target);
   }
