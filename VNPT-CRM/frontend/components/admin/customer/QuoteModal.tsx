@@ -10,6 +10,7 @@ import {
   type ConfirmedQuoteExportDto,
   type QuoteFormat,
   type QuoteInput,
+  type QuoteLineInput,
   type QuotePreviewDto,
 } from "@/lib/api/customers.api";
 import { getCustomLists, type CustomListItem } from "@/lib/api/custom-lists.api";
@@ -39,12 +40,16 @@ interface QuoteModalProps {
   onClose: () => void;
 }
 
-const EMPTY_INPUT: QuoteInput = {
-  serviceType: "",
+const EMPTY_LINE: QuoteLineInput = {
   packageName: "",
   unit: "",
   quantity: 1,
   unitPrice: 0,
+};
+
+const EMPTY_INPUT: QuoteInput = {
+  serviceType: "",
+  items: [{ ...EMPTY_LINE }],
   vatPercent: 10,
   note: "",
   eoNumber: "",
@@ -52,7 +57,11 @@ const EMPTY_INPUT: QuoteInput = {
 
 function hasRequiredFields(input: QuoteInput): boolean {
   return Boolean(
-    input.serviceType.trim() && input.packageName.trim() && input.unit.trim() && input.quantity > 0 && input.unitPrice > 0
+    input.serviceType.trim() &&
+      input.items.length > 0 &&
+      input.items.every(
+        (it) => it.packageName.trim() && it.unit.trim() && it.quantity > 0 && it.unitPrice > 0
+      )
   );
 }
 
@@ -163,17 +172,46 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
     refreshPreview(next);
   }
 
-  /** Chọn nhanh gói có sẵn trong danh mục — điền Gói cước + Đơn giá, vẫn sửa tay được sau đó. */
-  function handleSelectCatalogItem(itemId: string) {
+  /** Chọn nhanh gói có sẵn trong danh mục cho 1 dòng — điền Gói cước + Đơn giá, vẫn sửa tay được sau đó. */
+  function handleSelectCatalogItem(lineIdx: number, itemId: string) {
     const item = catalogItems.find((i) => i.id === itemId);
     if (!item || item.price === null) return;
+    const items = [...input.items];
+    items[lineIdx] = {
+      ...items[lineIdx],
+      packageName: item.value,
+      unit: items[lineIdx].unit.trim() || "Gói/tháng",
+      unitPrice: item.price,
+    };
     const next: QuoteInput = {
       ...input,
       serviceType: input.serviceType.trim() || "Internet Fiber",
-      packageName: item.value,
-      unit: input.unit.trim() || "Gói/tháng",
-      unitPrice: item.price,
+      items,
     };
+    setInput(next);
+    setPdfPreviewUrl(null);
+    refreshPreview(next);
+  }
+
+  function updateLine<K extends keyof QuoteLineInput>(lineIdx: number, key: K, value: QuoteLineInput[K]) {
+    const items = [...input.items];
+    items[lineIdx] = { ...items[lineIdx], [key]: value };
+    const next = { ...input, items };
+    setInput(next);
+    setPdfPreviewUrl(null);
+    refreshPreview(next);
+  }
+
+  function addLine() {
+    const next = { ...input, items: [...input.items, { ...EMPTY_LINE }] };
+    setInput(next);
+    setPdfPreviewUrl(null);
+    refreshPreview(next);
+  }
+
+  function removeLine(lineIdx: number) {
+    if (input.items.length <= 1) return;
+    const next = { ...input, items: input.items.filter((_, i) => i !== lineIdx) };
     setInput(next);
     setPdfPreviewUrl(null);
     refreshPreview(next);
@@ -314,71 +352,109 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
                 />
               </div>
-              {catalogItems.length > 0 && (
-                <div className="col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Chọn nhanh từ danh mục (tùy chọn)
-                  </label>
-                  <select
-                    data-testid="quo-catalog-select"
-                    defaultValue=""
-                    onChange={(e) => {
-                      if (e.target.value) handleSelectCatalogItem(e.target.value);
-                      e.target.value = "";
-                    }}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                  >
-                    <option value="">— Chọn gói có sẵn hoặc tự nhập bên dưới —</option>
-                    {catalogItems.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.value} — {item.price?.toLocaleString("vi-VN")} ₫
-                      </option>
-                    ))}
-                  </select>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Dòng dịch vụ / gói cước</label>
+                <button
+                  type="button"
+                  data-testid="quo-add-line"
+                  onClick={addLine}
+                  className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  + Thêm dòng
+                </button>
+              </div>
+              {input.items.map((line, idx) => (
+                <div
+                  key={idx}
+                  data-testid={`quo-line-${idx}`}
+                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2"
+                >
+                  {catalogItems.length > 0 && (
+                    <select
+                      data-testid={`quo-catalog-select-${idx}`}
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value) handleSelectCatalogItem(idx, e.target.value);
+                        e.target.value = "";
+                      }}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                    >
+                      <option value="">— Chọn gói có sẵn hoặc tự nhập bên dưới —</option>
+                      {catalogItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.value} — {item.price?.toLocaleString("vi-VN")} ₫
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                        Gói cước / Nội dung
+                      </label>
+                      <input
+                        data-testid={`quo-package-name-${idx}`}
+                        value={line.packageName}
+                        onChange={(e) => updateLine(idx, "packageName", e.target.value)}
+                        placeholder="VD: Gói FiberVNN 100Mbps"
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Đơn vị tính</label>
+                      <input
+                        data-testid={`quo-unit-${idx}`}
+                        value={line.unit}
+                        onChange={(e) => updateLine(idx, "unit", e.target.value)}
+                        placeholder="VD: Gói/tháng"
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">Số lượng</label>
+                      <input
+                        data-testid={`quo-quantity-${idx}`}
+                        type="number"
+                        min={0}
+                        value={line.quantity}
+                        onChange={(e) => updateLine(idx, "quantity", Number(e.target.value))}
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-end gap-2">
+                      <div className="flex-1">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                          Đơn giá (VNĐ)
+                        </label>
+                        <input
+                          data-testid={`quo-unit-price-${idx}`}
+                          type="number"
+                          min={0}
+                          value={line.unitPrice}
+                          onChange={(e) => updateLine(idx, "unitPrice", Number(e.target.value))}
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Xóa dòng"
+                        data-testid={`quo-remove-line-${idx}`}
+                        disabled={input.items.length <= 1}
+                        onClick={() => removeLine(idx)}
+                        className="h-9 shrink-0 rounded-lg border border-rose-200 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              )}
-              <div className="col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Gói cước / Nội dung</label>
-                <input
-                  data-testid="quo-package-name"
-                  value={input.packageName}
-                  onChange={(e) => updateField("packageName", e.target.value)}
-                  placeholder="VD: Gói FiberVNN 100Mbps"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Đơn vị tính</label>
-                <input
-                  data-testid="quo-unit"
-                  value={input.unit}
-                  onChange={(e) => updateField("unit", e.target.value)}
-                  placeholder="VD: Gói/tháng"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Số lượng</label>
-                <input
-                  data-testid="quo-quantity"
-                  type="number"
-                  min={0}
-                  value={input.quantity}
-                  onChange={(e) => updateField("quantity", Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Đơn giá (VNĐ)</label>
-                <input
-                  data-testid="quo-unit-price"
-                  type="number"
-                  min={0}
-                  value={input.unitPrice}
-                  onChange={(e) => updateField("unitPrice", Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                />
-              </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">Thuế VAT (%)</label>
                 <input

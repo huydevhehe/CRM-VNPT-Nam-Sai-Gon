@@ -328,6 +328,7 @@ export async function applySchemaExtensions(): Promise<void> {
   `);
   await run("CREATE INDEX IF NOT EXISTS ix_quote_exports_customer ON quote_exports(customer_id)");
   await ensureColumn("quote_exports", "eo_number", "TEXT");
+  await ensureColumn("quote_exports", "items_json", "TEXT"); // nhiều dòng dịch vụ/gói cước; null = báo giá cũ chỉ 1 dòng (đọc từ các cột cũ)
 
   await run(`
     CREATE TABLE IF NOT EXISTS custom_lists (

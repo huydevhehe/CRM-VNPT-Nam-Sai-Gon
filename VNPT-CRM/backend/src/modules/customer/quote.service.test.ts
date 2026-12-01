@@ -56,10 +56,7 @@ async function insertCustomer(id: string, overrides: Record<string, unknown> = {
 
 const sampleInput: CreateQuoteInput = {
   serviceType: "Dịch vụ Internet cáp quang",
-  packageName: "Gói FiberVNN 100Mbps",
-  unit: "Gói/tháng",
-  quantity: 2,
-  unitPrice: 500000,
+  items: [{ packageName: "Gói FiberVNN 100Mbps", unit: "Gói/tháng", quantity: 2, unitPrice: 500000 }],
   vatPercent: 10,
   note: "Áp dụng cho văn phòng mới",
 };
@@ -85,10 +82,12 @@ test("buildData fills customer info and computes line-item totals", async () => 
   assert.equal(data.hoTenNhanVien, "Vũ Tiến Khoa");
   assert.equal(data.soDienThoaiNhanVien, "0838999333");
   assert.equal(data.emailVNPTNhanVien, "khoavt.hcm@vnpt.vn");
-  assert.equal(data.goiCuocDichVu, "Gói FiberVNN 100Mbps");
-  assert.equal(data.soLuongDichVu, "2");
-  assert.equal(data.donGiaDichVu, "500.000");
-  assert.equal(data.thanhTienDichVu, "1.000.000");
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].stt, 1);
+  assert.equal(data.items[0].goiCuocDichVu, "Gói FiberVNN 100Mbps");
+  assert.equal(data.items[0].soLuongDichVu, "2");
+  assert.equal(data.items[0].donGiaDichVu, "500.000");
+  assert.equal(data.items[0].thanhTienDichVu, "1.000.000");
   assert.equal(data.tongThanhTienChuaVAT, "1.000.000");
   assert.equal(data.thueVAT, "10");
   assert.equal(data.soTienThueVAT, "100.000");
@@ -153,8 +152,8 @@ test("confirmExport issues sequential doc numbers and persists line items", asyn
 
   const second = await service.confirmExport("CUS-QUO-4", { ...sampleInput, exportedBy: "admin" });
   assert.equal(parseInt(second.record.docNumber, 10), firstNum + 1);
-  assert.equal(second.record.packageName, sampleInput.packageName);
-  assert.equal(second.record.quantity, sampleInput.quantity);
+  assert.equal(second.record.items[0].packageName, sampleInput.items[0].packageName);
+  assert.equal(second.record.items[0].quantity, sampleInput.items[0].quantity);
 });
 
 test("confirmExport rejects a manual doc number already used by another customer", async () => {
@@ -199,8 +198,29 @@ test("buildDataForExport rebuilds the exact same data from a stored export", asy
   const data = await service.buildDataForExport(record);
 
   assert.equal(data.soBaoGia, record.docNumber);
-  assert.equal(data.goiCuocDichVu, sampleInput.packageName);
+  assert.equal(data.items[0].goiCuocDichVu, sampleInput.items[0].packageName);
   assert.equal(data.tongThanhTienSauVAT, "1.100.000");
+});
+
+test("buildData computes totals across multiple line items", async () => {
+  await resetTestData();
+  await insertCustomer("CUS-QUO-MULTI");
+
+  const data = await service.buildData("CUS-QUO-MULTI", "1", {
+    ...sampleInput,
+    items: [
+      { packageName: "Gói A", unit: "Gói", quantity: 1, unitPrice: 500000 },
+      { packageName: "Gói B", unit: "Gói", quantity: 2, unitPrice: 1600000 },
+      { packageName: "TOKEN", unit: "Cái", quantity: 1, unitPrice: 162000 },
+    ],
+  });
+
+  assert.equal(data.items.length, 3);
+  assert.deepEqual(data.items.map((i) => i.stt), [1, 2, 3]);
+  assert.equal(data.items[1].thanhTienDichVu, "3.200.000");
+  assert.equal(data.tongThanhTienChuaVAT, "3.862.000");
+  assert.equal(data.soTienThueVAT, "386.200");
+  assert.equal(data.tongThanhTienSauVAT, "4.248.200");
 });
 
 test("listExports returns exports for a customer ordered by most recent", async () => {
