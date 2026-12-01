@@ -204,6 +204,21 @@ test("renderFile: các mẫu không có phụ lục (hoa_don_dien_tu) vẫn xu�
   strictParseOrThrow(mainXml, "word/document.xml (hoa_don_dien_tu)");
 });
 
+test("renderFile: hoa_don_dien_tu điền đúng số điện thoại khách hàng (Bên A)", async () => {
+  await resetTestData();
+  await run(
+    "INSERT INTO customers (id, name, identity_code, address, phone, type, customer_group) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ["C-HD-PHONE", "CÔNG TY TNHH SỐ ĐIỆN THOẠI", "0366666666", "1 Đường Test 4, Quận 4, TP.HCM", "0909888777", "Doanh nghiệp", "Tự phát triển"]
+  );
+  await insertContract("HD-HOADON-PHONE", "C-HD-PHONE", "hoa_don_dien_tu", "HD-HOADON-PHONE");
+
+  const { docx } = await service.renderFile("HD-HOADON-PHONE");
+  const zip = new PizZip(docx);
+  const mainXml = zip.file("word/document.xml")!.asText();
+  const text = extractAllText(mainXml);
+  assert.ok(text.includes("0909888777"), "Số điện thoại khách hàng phải xuất hiện trong văn bản");
+});
+
 test("buildPreview: điền đúng dữ liệu người đại diện khi Khách hàng đã có, không còn báo thiếu", async () => {
   await resetTestData();
   await insertCustomerWithRepresentative(
