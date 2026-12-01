@@ -63,6 +63,44 @@ function PayoutStateBadge({ item }: { item: Pick<CommissionRecord, "amount" | "p
   );
 }
 
+type CustomerPaidState = "none" | "partial" | "full" | "unknown";
+
+/** Trạng thái "khách đã chi" tính từ customerPaid so với tổng giá trị đơn — "unknown" khi không gắn đơn hàng nào. */
+function getCustomerPaidState(
+  item: Pick<CommissionRecord, "customerPaid" | "customerTotalValue">
+): CustomerPaidState {
+  if (item.customerTotalValue === null || item.customerTotalValue <= 0) return "unknown";
+  const paid = item.customerPaid ?? 0;
+  if (paid <= 0) return "none";
+  if (paid >= item.customerTotalValue) return "full";
+  return "partial";
+}
+
+const CUSTOMER_PAID_STATE_META: Record<CustomerPaidState, { label: string; className: string }> = {
+  none: { label: "Khách chưa chi", className: "bg-slate-100 text-slate-600" },
+  partial: { label: "Khách chi một phần", className: "bg-amber-50 text-amber-700" },
+  full: { label: "Khách đã chi đủ", className: "bg-emerald-50 text-emerald-700" },
+  unknown: { label: "—", className: "bg-slate-50 text-slate-400" },
+};
+
+function CustomerPaidStateBadge({
+  item,
+}: {
+  item: Pick<CommissionRecord, "customerPaid" | "customerTotalValue">;
+}) {
+  const state = getCustomerPaidState(item);
+  const meta = CUSTOMER_PAID_STATE_META[state];
+  return (
+    <span
+      data-testid="commission-customer-paid-state"
+      data-state={state}
+      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${meta.className}`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
 export default function CommissionsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "Admin";
@@ -327,11 +365,12 @@ export default function CommissionsPage() {
       header: "Khách đã chi",
       accessorKey: "customerPaid",
       cell: (item) => (
-        <div>
+        <div className="flex flex-col gap-1">
           <span className="font-semibold text-slate-800">{formatMoney(item.customerPaid)}</span>
           {item.customerPaidOverride !== null && item.customerPaidOverride !== undefined && (
             <p className="text-[11px] text-amber-600">Đã sửa tay</p>
           )}
+          <CustomerPaidStateBadge item={item} />
         </div>
       ),
     },

@@ -16,6 +16,7 @@ import {
   UploadCloud,
   Search,
   Trash2,
+  Eye,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import KpiCard from "@/components/admin/shared/KpiCard";
@@ -33,14 +34,21 @@ import {
   updateContractStatus,
   getContractPayments,
   addContractPayment,
+  addContractPaymentWithProof,
   deleteContractPayment,
   getContractTemplates,
   deleteContract,
+  uploadContractSignedFile,
+  fetchContractSignedFileBlob,
   ContractPaymentDto,
 } from "@/lib/api/contracts.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
-import { getCustomers } from "@/lib/api/customers.api";
+import { getCustomLists, type CustomListItem, type CustomList } from "@/lib/api/custom-lists.api";
+import { getCustomers, createCustomer, getCtvOptions as getCustomerCtvOptions, CtvOption as CustomerCtvOption } from "@/lib/api/customers.api";
 import { getStaff } from "@/lib/api/staff.api";
+import { getTerritories } from "@/lib/api/territories.api";
+import { getCustomerTeams, CustomerTeamRecord } from "@/lib/api/customer-teams.api";
+import CustomerForm, { CustomerFormValues, EMPTY_CUSTOMER_FORM } from "@/components/admin/customer/CustomerForm";
 import {
   ContractRecord,
   ContractItemInput,
@@ -48,6 +56,7 @@ import {
   LeadRecord,
   CustomerRecord,
   StaffRecord,
+  TerritoryRecord,
 } from "@/lib/crm/types/crm.types";
 import { LEAD_CHANNELS } from "@/lib/crm/constants/org.constants";
 import { useChannelGroups } from "@/lib/hooks/useChannelGroups";
@@ -89,6 +98,7 @@ const DEPLOYMENT_STATUSES: ContractRecord["deploymentStatus"][] = [
 
 const PAYMENT_STATUSES: ContractRecord["paymentStatus"][] = [
   "Chưa thanh toán",
+  "Tạm ứng",
   "Đã thanh toán",
 ];
 
@@ -138,6 +148,23 @@ const TOKEN_DEVICE_ITEM: ItemFormRow = {
   paymentType: "",
   termMonths: "",
 };
+
+/** Tên danh mục "Sản phẩm / Dịch vụ" chứa các mức phí lắp đặt/cài đặt (admin tự quản lý giá). */
+const INSTALL_FEE_LIST_NAME = "Phí lắp đặt / Cài đặt";
+
+function installFeeItem(catalogItem: CustomListItem): ItemFormRow {
+  return {
+    lineType: "device",
+    serviceGroup: "",
+    serviceName: catalogItem.value,
+    packageName: "",
+    subscriberCode: "",
+    quantity: "1",
+    unitPrice: String(catalogItem.price ?? 0),
+    paymentType: "",
+    termMonths: "",
+  };
+}
 
 const ITEMS_REQUIRED_MESSAGE = "Đơn hàng phải có ít nhất một dòng dịch vụ hoặc thiết bị";
 const SUBSCRIBER_CODE_REQUIRED_MESSAGE = "Mỗi dòng dịch vụ phải có mã thuê bao";
@@ -275,11 +302,39 @@ export default function ContractsPage() {
   const [contractPreviewOrder, setContractPreviewOrder] = useState<ContractRecord | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<ContractRecord | null>(null);
   const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
+  const [installFeeOptions, setInstallFeeOptions] = useState<CustomListItem[]>([]);
+  const [serviceCatalog, setServiceCatalog] = useState<CustomList[]>([]);
+  /** Thông tin tham khảo (đơn vị tính/chiết khấu/VAT/loại hình) của mục danh mục vừa chọn cho từng dòng — chỉ để hiển thị, không gửi lên API. */
+  const [catalogPickRef, setCatalogPickRef] = useState<Record<number, CustomListItem | null>>({});
+  const [showInstallFeeMenu, setShowInstallFeeMenu] = useState(false);
+  const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
+  const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
+  const [signedFileError, setSignedFileError] = useState<string | null>(null);
+  const [uploadingSignedFile, setUploadingSignedFile] = useState(false);
+
+  // Popup bắt buộc nhập tiền + mã chứng từ + file đính kèm khi đổi Trạng thái
+  // thanh toán sang "Tạm ứng" hoặc "Đã thanh toán".
+  const [paymentProofTarget, setPaymentProofTarget] = useState<ContractRecord | null>(null);
+  const [paymentProofNextStatus, setPaymentProofNextStatus] = useState<ContractRecord["paymentStatus"] | null>(null);
+  const [paymentProofAmount, setPaymentProofAmount] = useState("");
+  const [paymentProofDocRef, setPaymentProofDocRef] = useState("");
+  const [paymentProofStaffName, setPaymentProofStaffName] = useState("");
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
+  const [paymentProofError, setPaymentProofError] = useState<string | null>(null);
+  const [savingPaymentProof, setSavingPaymentProof] = useState(false);
 
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [ctvOptions, setCtvOptions] = useState<CtvOption[]>([]);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [staffList, setStaffList] = useState<StaffRecord[]>([]);
+  const [territories, setTerritories] = useState<TerritoryRecord[]>([]);
+  const [teams, setTeams] = useState<CustomerTeamRecord[]>([]);
+  const [customerCtvOptions, setCustomerCtvOptions] = useState<CustomerCtvOption[]>([]);
+
+  // Tạo nhanh Khách hàng ngay trong form Đơn hàng (không cần mở tab Khách hàng riêng).
+  const [showQuickCreateCustomer, setShowQuickCreateCustomer] = useState(false);
+  const [quickCreateError, setQuickCreateError] = useState<string | null>(null);
+  const [quickCreateSaving, setQuickCreateSaving] = useState(false);
 
   // Filters
   const [codeFilter, setCodeFilter] = useState<string | null>(null);
@@ -345,13 +400,25 @@ export default function ContractsPage() {
       getCustomers(),
       getStaff({ status: "ACTIVE" }),
       getContractTemplates(),
-    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes]) => {
+      getCustomLists(),
+      getTerritories(),
+      getCustomerTeams(),
+      getCustomerCtvOptions(),
+    ]).then(([leadRes, ctvRes, custRes, staffRes, templateRes, listsRes, territoryRes, teamsRes, custCtvRes]) => {
       if (!isMounted) return;
       if (leadRes.status === "fulfilled") setLeads(leadRes.value);
       if (ctvRes.status === "fulfilled") setCtvOptions(ctvRes.value);
       if (custRes.status === "fulfilled") setCustomers(custRes.value);
       if (staffRes.status === "fulfilled") setStaffList(staffRes.value);
       if (templateRes.status === "fulfilled") setContractTemplates(templateRes.value);
+      if (territoryRes.status === "fulfilled") setTerritories(territoryRes.value);
+      if (teamsRes.status === "fulfilled") setTeams(teamsRes.value);
+      if (custCtvRes.status === "fulfilled") setCustomerCtvOptions(custCtvRes.value);
+      if (listsRes.status === "fulfilled") {
+        const installFeeList = listsRes.value.find((l) => l.name === INSTALL_FEE_LIST_NAME);
+        setInstallFeeOptions(installFeeList?.items.filter((i) => i.active && i.price !== null) ?? []);
+        setServiceCatalog(listsRes.value.filter((l) => l.name !== INSTALL_FEE_LIST_NAME));
+      }
     });
     return () => {
       isMounted = false;
@@ -438,6 +505,57 @@ export default function ContractsPage() {
     setForm({ ...form, customerId: "" });
     setCustomerQuery("");
     setCustomerPickerOpen(true);
+  }
+
+  /** Tạo nhanh Khách hàng ngay trong form Đơn hàng, rồi tự chọn khách vừa tạo cho đơn. */
+  async function handleQuickCreateCustomer(values: CustomerFormValues) {
+    setQuickCreateSaving(true);
+    setQuickCreateError(null);
+    try {
+      const created = await createCustomer({
+        name: values.name,
+        identityCode: values.identityCode || undefined,
+        type: values.type,
+        customerGroup: values.customerGroup,
+        customerCode: values.customerCode || undefined,
+        status: values.status || undefined,
+        teamId: values.teamId || undefined,
+        amStaff: values.amStaff || undefined,
+        amCaringStaff: values.amCaringStaff || undefined,
+        referredByCtvId: values.referredByCtvId || undefined,
+        channelSourceId: values.channelSourceId || undefined,
+        salesChannel: values.salesChannel || undefined,
+        territoryId: values.territoryId || undefined,
+        phone: values.phone || undefined,
+        address: values.address || undefined,
+        note: values.note || undefined,
+        contactName: values.contactName || undefined,
+        contactEmail: values.contactEmail || undefined,
+        contactTitle: values.contactTitle || undefined,
+        billingName: values.billingName || undefined,
+        billingPhone: values.billingPhone || undefined,
+        billingEmail: values.billingEmail || undefined,
+        representativeName: values.representativeName || undefined,
+        representativeTitle: values.representativeTitle || undefined,
+        representativeIdNumber: values.representativeIdNumber || undefined,
+        representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
+        representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
+      });
+
+      setCustomers((prev) => [created, ...prev]);
+      handleSelectCustomer(created.id);
+      setShowQuickCreateCustomer(false);
+    } catch (err) {
+      setQuickCreateError(err instanceof Error ? err.message : "Không thể tạo khách hàng. Vui lòng thử lại.");
+    } finally {
+      setQuickCreateSaving(false);
+    }
   }
 
   function handleOpenCreate() {
@@ -570,6 +688,117 @@ export default function ContractsPage() {
   function handleOpenDelete(order: ContractRecord) {
     setDeleteBlockedReason(null);
     setDeletingOrder(order);
+  }
+
+  /**
+   * Trạng thái hợp đồng chuyển sang "Hoàn thiện bàn giao" -> bắt buộc chọn
+   * file hợp đồng đã ký trước khi lưu trạng thái (mở modal thay vì lưu ngay).
+   * Các trạng thái khác thì lưu ngay như bình thường.
+   */
+  async function handleDocumentStatusChange(item: ContractRecord, next: ContractRecord["documentStatus"]) {
+    if (next === "Hoàn thiện bàn giao") {
+      setSignedFileToUpload(null);
+      setSignedFileError(null);
+      setSigningOrder(item);
+      return;
+    }
+    const updated = await updateContractStatus(item.id, { documentStatus: next });
+    setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+  }
+
+  async function handleConfirmSignedFile(e: FormEvent) {
+    e.preventDefault();
+    if (!signingOrder || !signedFileToUpload) {
+      setSignedFileError("Vui lòng chọn file hợp đồng đã ký");
+      return;
+    }
+    setUploadingSignedFile(true);
+    setSignedFileError(null);
+    try {
+      const uploaded = await uploadContractSignedFile(signingOrder.id, signedFileToUpload);
+      const updated = await updateContractStatus(signingOrder.id, { documentStatus: "Hoàn thiện bàn giao" });
+      setData((prev) =>
+        prev.map((row) => (row.id === signingOrder.id ? { ...updated, signedFile: uploaded } : row))
+      );
+      setSigningOrder(null);
+      setSignedFileToUpload(null);
+    } catch (err) {
+      setSignedFileError(err instanceof Error ? err.message : "Tải file thất bại. Vui lòng thử lại.");
+    } finally {
+      setUploadingSignedFile(false);
+    }
+  }
+
+  async function handlePaymentStatusChange(item: ContractRecord, next: ContractRecord["paymentStatus"]) {
+    if (next === "Tạm ứng" || next === "Đã thanh toán") {
+      setPaymentProofTarget(item);
+      setPaymentProofNextStatus(next);
+      setPaymentProofAmount(
+        next === "Đã thanh toán"
+          ? String(Math.max(0, item.totalValue - Number(item.collectedAmount || 0)))
+          : ""
+      );
+      setPaymentProofDocRef("");
+      setPaymentProofStaffName(item.amStaff || "");
+      setPaymentProofFile(null);
+      setPaymentProofError(null);
+      return;
+    }
+    const updated = await updateContractStatus(item.id, { paymentStatus: next });
+    setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+  }
+
+  async function handleConfirmPaymentProof(e: FormEvent) {
+    e.preventDefault();
+    if (!paymentProofTarget || !paymentProofNextStatus) return;
+
+    const amountNum = Number(paymentProofAmount);
+    if (!amountNum || amountNum <= 0) {
+      setPaymentProofError("Số tiền phải lớn hơn 0");
+      return;
+    }
+    if (!paymentProofDocRef.trim()) {
+      setPaymentProofError("Vui lòng nhập mã chứng từ");
+      return;
+    }
+    if (!paymentProofStaffName.trim()) {
+      setPaymentProofError("Vui lòng chọn/nhập nhân viên ghi nhận");
+      return;
+    }
+    if (!paymentProofFile) {
+      setPaymentProofError("Vui lòng đính kèm ảnh hoặc file UNC");
+      return;
+    }
+
+    setSavingPaymentProof(true);
+    setPaymentProofError(null);
+    try {
+      const updated = await addContractPaymentWithProof(paymentProofTarget.id, {
+        amount: amountNum,
+        documentRef: paymentProofDocRef.trim(),
+        staffName: paymentProofStaffName.trim(),
+        status: paymentProofNextStatus,
+        file: paymentProofFile,
+      });
+      setData((prev) => prev.map((row) => (row.id === paymentProofTarget.id ? updated : row)));
+      setPaymentProofTarget(null);
+      setPaymentProofNextStatus(null);
+    } catch (err) {
+      setPaymentProofError(err instanceof Error ? err.message : "Không thể ghi nhận thu tiền. Vui lòng thử lại.");
+    } finally {
+      setSavingPaymentProof(false);
+    }
+  }
+
+  async function handleViewSignedFile(fileId: string) {
+    try {
+      const blob = await fetchContractSignedFileBlob(fileId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Không xem được file");
+    }
   }
 
   async function handleConfirmDelete() {
@@ -909,13 +1138,49 @@ export default function ContractsPage() {
         <StatusSelect
           value={item.paymentStatus}
           options={PAYMENT_STATUSES}
-          onChange={async (next) => {
-            const updated = await updateContractStatus(item.id, {
-              paymentStatus: next,
-            });
-            setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
-          }}
+          onChange={(next) => handlePaymentStatusChange(item, next)}
         />
+      ),
+    },
+    {
+      header: "Trạng thái hợp đồng",
+      accessorKey: "documentStatus",
+      width: 190,
+      cell: (item) => (
+        <div className="flex flex-col gap-1">
+          <StatusSelect
+            value={item.documentStatus}
+            options={DOCUMENT_STATUSES}
+            onChange={(next) => handleDocumentStatusChange(item, next)}
+          />
+          {item.signedFile && (
+            <button
+              type="button"
+              onClick={() => handleViewSignedFile(item.signedFile!.id)}
+              className="inline-flex w-fit items-center gap-1 text-[10px] font-semibold text-vnpt hover:underline"
+              title={item.signedFile.originalName}
+            >
+              <Eye className="h-3 w-3" />
+              Xem file đã ký
+            </button>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: "Trạng thái",
+      accessorKey: "overallStatus",
+      width: 140,
+      cell: (item) => (
+        <span
+          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
+            item.overallStatus === "Đã hoàn thành"
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-slate-100 text-slate-600"
+          }`}
+        >
+          {item.overallStatus ?? "Chưa hoàn thành"}
+        </span>
       ),
     },
     {
@@ -1356,6 +1621,19 @@ export default function ContractsPage() {
                     )}
                   </div>
                 )}
+                {!form.customerId && (
+                  <button
+                    type="button"
+                    data-testid="quick-create-customer"
+                    onClick={() => {
+                      setQuickCreateError(null);
+                      setShowQuickCreateCustomer(true);
+                    }}
+                    className="mt-2 flex items-center gap-1 text-xs font-semibold text-vnpt hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Tạo khách hàng mới
+                  </button>
+                )}
                 <p className="mt-1 text-[11px] text-slate-400">
                   Tên khách hàng và MST được lấy tự động từ khách hàng đã chọn.
                 </p>
@@ -1385,6 +1663,36 @@ export default function ContractsPage() {
                     >
                       <Plus className="h-3 w-3" /> Thiết bị TOKEN ({TOKEN_DEVICE_PRICE.toLocaleString("vi-VN")})
                     </button>
+                    {installFeeOptions.length > 0 && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          data-testid="add-install-fee"
+                          onClick={() => setShowInstallFeeMenu((v) => !v)}
+                          className="flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100"
+                        >
+                          <Plus className="h-3 w-3" /> Phí lắp đặt / Cài đặt
+                        </button>
+                        {showInstallFeeMenu && (
+                          <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                            {installFeeOptions.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setForm({ ...form, items: [...form.items, installFeeItem(opt)] });
+                                  setShowInstallFeeMenu(false);
+                                }}
+                                className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                <span>{opt.value}</span>
+                                <span className="text-slate-400">{(opt.price ?? 0).toLocaleString("vi-VN")}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1395,7 +1703,10 @@ export default function ContractsPage() {
                       data-testid={`order-item-row-${idx}`}
                       className="grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/50 p-2 sm:grid-cols-12 sm:items-end"
                     >
-                      <div className="sm:col-span-2">
+                      <div className="flex items-end pb-1.5 text-[11px] font-bold text-slate-400 sm:col-span-1">
+                        {idx + 1}
+                      </div>
+                      <div className="sm:col-span-1">
                         <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">Loại</label>
                         <select
                           data-testid={`item-line-type-${idx}`}
@@ -1453,6 +1764,66 @@ export default function ContractsPage() {
                           placeholder="VD: FiberVNN, TOKEN..."
                           className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                         />
+                        {item.lineType === "service" && serviceCatalog.length > 0 && (
+                          <select
+                            data-testid={`item-catalog-pick-${idx}`}
+                            value=""
+                            onChange={(e) => {
+                              const [listId, itemId] = e.target.value.split("::");
+                              const list = serviceCatalog.find((l) => l.id === listId);
+                              const catalogItem = list?.items.find((i) => i.id === itemId);
+                              if (!list || !catalogItem) return;
+                              const next = [...form.items];
+                              next[idx] = {
+                                ...item,
+                                serviceName: list.name,
+                                packageName: catalogItem.value,
+                                unitPrice:
+                                  catalogItem.price !== null ? String(catalogItem.price) : item.unitPrice,
+                              };
+                              setForm({ ...form, items: next });
+                              setCatalogPickRef((prev) => ({ ...prev, [idx]: catalogItem }));
+                            }}
+                            className="mt-1 w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
+                          >
+                            <option value="">— Chọn từ danh mục Sản phẩm/Dịch vụ —</option>
+                            {serviceCatalog.map((list) => (
+                              <optgroup key={list.id} label={list.name}>
+                                {list.items
+                                  .filter((i) => i.active)
+                                  .map((i) => (
+                                    <option key={i.id} value={`${list.id}::${i.id}`}>
+                                      {i.value}
+                                      {i.price !== null ? ` (${i.price.toLocaleString("vi-VN")}đ)` : ""}
+                                    </option>
+                                  ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        )}
+                        {catalogPickRef[idx] &&
+                          (catalogPickRef[idx]!.unit ||
+                            catalogPickRef[idx]!.discountPercent !== null ||
+                            catalogPickRef[idx]!.vatPercent !== null ||
+                            catalogPickRef[idx]!.categoryNote) && (
+                            <p
+                              data-testid={`item-catalog-ref-${idx}`}
+                              className="mt-1 text-[10px] text-slate-400"
+                            >
+                              {[
+                                catalogPickRef[idx]!.unit,
+                                catalogPickRef[idx]!.discountPercent !== null
+                                  ? `CK ${catalogPickRef[idx]!.discountPercent}%`
+                                  : null,
+                                catalogPickRef[idx]!.vatPercent !== null
+                                  ? `VAT ${catalogPickRef[idx]!.vatPercent}%`
+                                  : null,
+                                catalogPickRef[idx]!.categoryNote,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
                       </div>
                       {item.lineType === "service" ? (
                         <>
@@ -1797,6 +2168,115 @@ export default function ContractsPage() {
         </div>
       )}
 
+      {/* Ghi nhận thu tiền + mã chứng từ + file đính kèm bắt buộc khi đổi Trạng thái thanh toán sang Tạm ứng/Đã thanh toán */}
+      {paymentProofTarget && paymentProofNextStatus && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Ghi nhận thu tiền — {paymentProofNextStatus}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentProofTarget(null);
+                  setPaymentProofNextStatus(null);
+                }}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Đơn: <span className="font-semibold text-slate-700">{paymentProofTarget.transactionCode}</span> · Khách
+              hàng: <span className="font-semibold text-slate-700">{paymentProofTarget.customerName}</span>
+            </p>
+
+            <form onSubmit={handleConfirmPaymentProof} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Số tiền (VNĐ) <span className="text-rose-500">*</span>
+                </label>
+                <MoneyInput
+                  value={paymentProofAmount}
+                  onChange={(v) => setPaymentProofAmount(v)}
+                  placeholder="Nhập số tiền..."
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Mã chứng từ / UNC <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  value={paymentProofDocRef}
+                  onChange={(e) => setPaymentProofDocRef(e.target.value)}
+                  placeholder="VD: UNC-00123"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Nhân viên ghi nhận <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={paymentProofStaffName}
+                  onChange={(e) => setPaymentProofStaffName(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                >
+                  <option value="">— Chọn nhân viên —</option>
+                  {(paymentProofStaffName && !staffList.some((s) => s.name === paymentProofStaffName)
+                    ? [paymentProofStaffName, ...staffList.map((s) => s.name)]
+                    : staffList.map((s) => s.name)
+                  ).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-400">Mặc định AM phát triển của đơn, có thể đổi.</p>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Ảnh hoặc file UNC đính kèm <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setPaymentProofFile(e.target.files?.[0] ?? null)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              {paymentProofError && (
+                <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {paymentProofError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentProofTarget(null);
+                    setPaymentProofNextStatus(null);
+                  }}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPaymentProof}
+                  className="btn-label rounded-xl bg-vnpt px-3.5 py-2 text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {savingPaymentProof ? "Đang lưu..." : "Lưu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Payment Modal */}
       {payingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
@@ -1982,6 +2462,23 @@ export default function ContractsPage() {
         />
       )}
 
+      {/* Tạo nhanh Khách hàng ngay trong form Đơn hàng */}
+      {showQuickCreateCustomer && (
+        <CustomerForm
+          mode="create"
+          initialValues={!isAdmin ? { ...EMPTY_CUSTOMER_FORM, amStaff: user?.name ?? "", amCaringStaff: user?.name ?? "" } : undefined}
+          territories={territories}
+          teams={teams}
+          staffNames={isAdmin ? staffList.map((s) => s.name) : staffList.filter((s) => s.name === user?.name).map((s) => s.name)}
+          ctvOptions={customerCtvOptions}
+          amStaffLocked={!isAdmin}
+          submitting={quickCreateSaving}
+          error={quickCreateError}
+          onSubmit={handleQuickCreateCustomer}
+          onCancel={() => setShowQuickCreateCustomer(false)}
+        />
+      )}
+
       {/* Xem trước & xuất hợp đồng từ mẫu (T10, STT 11) */}
       {contractPreviewOrder && (
         <ContractExportPreviewModal
@@ -2009,6 +2506,59 @@ export default function ContractsPage() {
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingOrder(null)}
       />
+
+      {/* Trạng thái hợp đồng -> "Hoàn thiện bàn giao": bắt buộc up file hợp đồng đã ký. */}
+      {signingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Tải lên hợp đồng đã ký</h3>
+              <button
+                onClick={() => setSigningOrder(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Mã giao dịch{" "}
+              <span className="font-mono font-semibold text-slate-700">{signingOrder.transactionCode}</span>{" "}
+              — chuyển "Trạng thái hợp đồng" sang <strong>Hoàn thiện bàn giao</strong> cần đính kèm file hợp đồng
+              đã ký (PDF, Word hoặc ảnh chụp).
+            </p>
+            <form onSubmit={handleConfirmSignedFile} className="space-y-3">
+              <input
+                type="file"
+                required
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                onChange={(e) => setSignedFileToUpload(e.target.files?.[0] ?? null)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+              {signedFileError && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {signedFileError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSigningOrder(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploadingSignedFile}
+                  className="rounded-xl bg-vnpt px-3.5 py-2 text-xs font-bold text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {uploadingSignedFile ? "Đang lưu..." : "Lưu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

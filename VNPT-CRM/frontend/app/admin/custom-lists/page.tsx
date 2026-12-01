@@ -14,14 +14,28 @@ import {
 } from "@/lib/api/custom-lists.api";
 
 /**
- * Chỉ danh mục đúng tên này mới thực sự được nơi khác trong hệ thống đọc dữ
- * liệu (QuoteModal.tsx dùng làm "chọn nhanh gói dịch vụ"). Mọi danh mục khác
- * Admin tự đặt tên chỉ là CRUD trần trụi, KHÔNG tự áp dụng ở đâu — cần báo
- * dev code thêm chỗ đọc nếu muốn dùng (feedback khách: "chỉnh sửa thêm xóa
- * không thấy có tác dụng và ứng dụng ở mục nào").
+ * Danh mục đúng tên này còn được QuoteModal.tsx dùng riêng làm "chọn nhanh
+ * gói dịch vụ" khi lập Báo giá (ngoài việc dùng chung ở Đơn hàng như mọi
+ * danh mục khác).
  */
 const WIRED_LIST_NAME = "Gói dịch vụ Internet/Fiber";
 const WIRED_LIST_USAGE = "Báo giá";
+
+/**
+ * Danh mục đúng tên này được trang Đơn hàng dùng riêng làm nút nhanh "+ Phí
+ * lắp đặt/Cài đặt" (thêm 1 dòng thiết bị, ngoài việc dùng chung ở dòng dịch
+ * vụ như mọi danh mục khác).
+ */
+const INSTALL_FEE_LIST_NAME = "Phí lắp đặt / Cài đặt";
+const INSTALL_FEE_LIST_USAGE = "Nút nhanh Phí lắp đặt (Đơn hàng)";
+
+/** Mọi danh mục (bất kể tên) đều chọn được ở dòng dịch vụ khi tạo Đơn hàng. */
+const GENERIC_USAGE = "Dòng dịch vụ trong Đơn hàng";
+
+function listUsageLabel(name: string): string {
+  const extra = name === WIRED_LIST_NAME ? WIRED_LIST_USAGE : name === INSTALL_FEE_LIST_NAME ? INSTALL_FEE_LIST_USAGE : null;
+  return extra ? `${GENERIC_USAGE}, ${extra}` : GENERIC_USAGE;
+}
 
 export default function CustomListsPage() {
   const [lists, setLists] = useState<CustomList[]>([]);
@@ -32,11 +46,19 @@ export default function CustomListsPage() {
   const [newListName, setNewListName] = useState("");
   const [newItemValue, setNewItemValue] = useState("");
   const [newItemPrice, setNewItemPrice] = useState("");
+  const [newItemUnit, setNewItemUnit] = useState("");
+  const [newItemDiscount, setNewItemDiscount] = useState("");
+  const [newItemVat, setNewItemVat] = useState("");
+  const [newItemCategoryNote, setNewItemCategoryNote] = useState("");
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [editingListName, setEditingListName] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingItemValue, setEditingItemValue] = useState("");
   const [editingItemPrice, setEditingItemPrice] = useState("");
+  const [editingItemUnit, setEditingItemUnit] = useState("");
+  const [editingItemDiscount, setEditingItemDiscount] = useState("");
+  const [editingItemVat, setEditingItemVat] = useState("");
+  const [editingItemCategoryNote, setEditingItemCategoryNote] = useState("");
 
   function reload() {
     setLoading(true);
@@ -97,9 +119,18 @@ export default function CustomListsPage() {
     setError(null);
     try {
       const price = newItemPrice.trim() ? Number(newItemPrice) : undefined;
-      const item = await addCustomListItem(selected.id, newItemValue.trim(), price);
+      const item = await addCustomListItem(selected.id, newItemValue.trim(), price, {
+        unit: newItemUnit.trim() || undefined,
+        discountPercent: newItemDiscount.trim() ? Number(newItemDiscount) : undefined,
+        vatPercent: newItemVat.trim() ? Number(newItemVat) : undefined,
+        categoryNote: newItemCategoryNote.trim() || undefined,
+      });
       setNewItemValue("");
       setNewItemPrice("");
+      setNewItemUnit("");
+      setNewItemDiscount("");
+      setNewItemVat("");
+      setNewItemCategoryNote("");
       setLists((prev) =>
         prev.map((l) => (l.id === selected.id ? { ...l, items: [...l.items, item] } : l))
       );
@@ -113,7 +144,14 @@ export default function CustomListsPage() {
     setError(null);
     try {
       const price = editingItemPrice.trim() ? Number(editingItemPrice) : null;
-      const updated = await updateCustomListItem(itemId, { value: editingItemValue.trim(), price });
+      const updated = await updateCustomListItem(itemId, {
+        value: editingItemValue.trim(),
+        price,
+        unit: editingItemUnit.trim() || null,
+        discountPercent: editingItemDiscount.trim() ? Number(editingItemDiscount) : null,
+        vatPercent: editingItemVat.trim() ? Number(editingItemVat) : null,
+        categoryNote: editingItemCategoryNote.trim() || null,
+      });
       setLists((prev) =>
         prev.map((l) =>
           l.id === selected.id
@@ -166,16 +204,14 @@ export default function CustomListsPage() {
         <h1 className="text-lg font-bold text-slate-900">Sản phẩm / Dịch vụ</h1>
         <p className="mt-1 text-sm text-slate-500">
           Nơi Admin tự thêm/sửa các danh sách lựa chọn dùng ở nơi khác trong hệ thống — không cần
-          dev sửa code. Hiện tại chỉ đúng 1 danh mục{" "}
-          <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span>{" "}
-          là đang thực sự được dùng: khi nhân viên lập{" "}
-          <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, chọn nhanh 1 gói
-          trong danh mục này sẽ tự điền tên gói và đơn giá. Thêm gói mới hoặc sửa giá ở đây là áp
-          dụng ngay, không cần chờ dev.
-        </p>
-        <p className="mt-1 text-xs text-amber-700">
-          Lưu ý: nếu tự tạo thêm 1 danh mục khác với tên khác, danh mục đó <strong>chưa</strong> tự
-          hiện ra ở đâu cả — cần báo dev code thêm chỗ đọc (giống xem badge bên dưới mỗi danh mục).
+          dev sửa code. Mọi danh mục ở đây đều hiện ra để chọn nhanh ở dòng dịch vụ khi tạo{" "}
+          <span className="font-semibold text-slate-700">Đơn hàng</span> (chọn 1 gói sẽ tự điền tên
+          dịch vụ, gói cước và đơn giá, vẫn sửa tay được sau đó). Riêng danh mục{" "}
+          <span className="font-semibold text-slate-700">&quot;{WIRED_LIST_NAME}&quot;</span> còn
+          dùng thêm ở <span className="font-semibold text-slate-700">{WIRED_LIST_USAGE}</span>, và
+          danh mục <span className="font-semibold text-slate-700">&quot;{INSTALL_FEE_LIST_NAME}&quot;</span>{" "}
+          còn dùng thêm cho nút nhanh ở Đơn hàng. Thêm gói mới hoặc sửa giá ở đây là áp dụng ngay,
+          không cần chờ dev.
         </p>
       </div>
 
@@ -228,15 +264,9 @@ export default function CustomListsPage() {
                         <div>
                           {l.name} <span className="text-xs text-slate-400">({l.items.length})</span>
                         </div>
-                        {l.name === WIRED_LIST_NAME ? (
-                          <span className="mt-0.5 inline-block rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            Đang dùng tại: {WIRED_LIST_USAGE}
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 inline-block rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                            Chưa áp dụng ở đâu
-                          </span>
-                        )}
+                        <span className="mt-0.5 inline-block rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Đang dùng tại: {listUsageLabel(l.name)}
+                        </span>
                       </button>
                       <div className="flex items-center gap-0.5">
                         <button
@@ -296,27 +326,62 @@ export default function CustomListsPage() {
                       className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
                     >
                       {editingItemId === item.id ? (
-                        <div className="flex w-full items-center gap-1.5">
-                          <input
-                            autoFocus
-                            value={editingItemValue}
-                            onChange={(e) => setEditingItemValue(e.target.value)}
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm focus:border-vnpt focus:outline-none"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            value={editingItemPrice}
-                            onChange={(e) => setEditingItemPrice(e.target.value)}
-                            placeholder="Đơn giá (tùy chọn)"
-                            className="w-36 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-sm focus:border-vnpt focus:outline-none"
-                          />
-                          <button
-                            onClick={() => handleRenameItem(item.id)}
-                            className="shrink-0 rounded-lg bg-vnpt px-2 py-1 text-xs font-bold text-white"
-                          >
-                            Lưu
-                          </button>
+                        <div className="w-full space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              autoFocus
+                              value={editingItemValue}
+                              onChange={(e) => setEditingItemValue(e.target.value)}
+                              placeholder="Tên"
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm focus:border-vnpt focus:outline-none"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={editingItemPrice}
+                              onChange={(e) => setEditingItemPrice(e.target.value)}
+                              placeholder="Đơn giá"
+                              className="w-28 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-sm focus:border-vnpt focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              value={editingItemUnit}
+                              onChange={(e) => setEditingItemUnit(e.target.value)}
+                              placeholder="Đơn vị tính"
+                              className="w-28 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-vnpt focus:outline-none"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={editingItemDiscount}
+                              onChange={(e) => setEditingItemDiscount(e.target.value)}
+                              placeholder="Chiết khấu %"
+                              className="w-24 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-vnpt focus:outline-none"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={editingItemVat}
+                              onChange={(e) => setEditingItemVat(e.target.value)}
+                              placeholder="VAT %"
+                              className="w-20 shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-vnpt focus:outline-none"
+                            />
+                            <input
+                              value={editingItemCategoryNote}
+                              onChange={(e) => setEditingItemCategoryNote(e.target.value)}
+                              placeholder="Loại hình/đối tượng"
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-vnpt focus:outline-none"
+                            />
+                            <button
+                              onClick={() => handleRenameItem(item.id)}
+                              className="shrink-0 rounded-lg bg-vnpt px-2 py-1 text-xs font-bold text-white"
+                            >
+                              Lưu
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <>
@@ -326,6 +391,18 @@ export default function CustomListsPage() {
                               <span className="ml-2 text-xs font-medium text-slate-400">
                                 {item.price.toLocaleString("vi-VN")} ₫
                               </span>
+                            )}
+                            {item.unit && (
+                              <span className="ml-2 text-xs text-slate-400">{item.unit}</span>
+                            )}
+                            {item.discountPercent !== null && (
+                              <span className="ml-2 text-xs text-slate-400">CK {item.discountPercent}%</span>
+                            )}
+                            {item.vatPercent !== null && (
+                              <span className="ml-2 text-xs text-slate-400">VAT {item.vatPercent}%</span>
+                            )}
+                            {item.categoryNote && (
+                              <span className="ml-2 text-xs italic text-slate-400">{item.categoryNote}</span>
                             )}
                           </span>
                           <div className="flex items-center gap-1">
@@ -341,6 +418,12 @@ export default function CustomListsPage() {
                                 setEditingItemId(item.id);
                                 setEditingItemValue(item.value);
                                 setEditingItemPrice(item.price !== null ? String(item.price) : "");
+                                setEditingItemUnit(item.unit ?? "");
+                                setEditingItemDiscount(
+                                  item.discountPercent !== null ? String(item.discountPercent) : ""
+                                );
+                                setEditingItemVat(item.vatPercent !== null ? String(item.vatPercent) : "");
+                                setEditingItemCategoryNote(item.categoryNote ?? "");
                               }}
                               className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                             >
@@ -363,30 +446,68 @@ export default function CustomListsPage() {
                   )}
                 </ul>
 
-                <form onSubmit={handleAddItem} className="mt-3 flex gap-1.5 border-t pt-3">
-                  <input
-                    data-testid="new-item-value"
-                    value={newItemValue}
-                    onChange={(e) => setNewItemValue(e.target.value)}
-                    placeholder="Thêm giá trị mới..."
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:border-vnpt focus:outline-none"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    data-testid="new-item-price"
-                    value={newItemPrice}
-                    onChange={(e) => setNewItemPrice(e.target.value)}
-                    placeholder="Đơn giá (tùy chọn)"
-                    className="w-36 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:border-vnpt focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    data-testid="add-item-submit"
-                    className="flex shrink-0 items-center gap-1 rounded-lg bg-vnpt px-2.5 py-1.5 text-xs font-bold text-white hover:bg-vnpt-dark"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
+                <form onSubmit={handleAddItem} className="mt-3 space-y-1.5 border-t pt-3">
+                  <div className="flex gap-1.5">
+                    <input
+                      data-testid="new-item-value"
+                      value={newItemValue}
+                      onChange={(e) => setNewItemValue(e.target.value)}
+                      placeholder="Thêm giá trị mới..."
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:border-vnpt focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      data-testid="new-item-price"
+                      value={newItemPrice}
+                      onChange={(e) => setNewItemPrice(e.target.value)}
+                      placeholder="Đơn giá (tùy chọn)"
+                      className="w-36 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm focus:border-vnpt focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="add-item-submit"
+                      className="flex shrink-0 items-center gap-1 rounded-lg bg-vnpt px-2.5 py-1.5 text-xs font-bold text-white hover:bg-vnpt-dark"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      data-testid="new-item-unit"
+                      value={newItemUnit}
+                      onChange={(e) => setNewItemUnit(e.target.value)}
+                      placeholder="Đơn vị tính (tùy chọn)"
+                      className="w-36 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      data-testid="new-item-discount"
+                      value={newItemDiscount}
+                      onChange={(e) => setNewItemDiscount(e.target.value)}
+                      placeholder="Chiết khấu % (tùy chọn)"
+                      className="w-32 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      data-testid="new-item-vat"
+                      value={newItemVat}
+                      onChange={(e) => setNewItemVat(e.target.value)}
+                      placeholder="VAT % (tùy chọn)"
+                      className="w-28 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                    />
+                    <input
+                      data-testid="new-item-category-note"
+                      value={newItemCategoryNote}
+                      onChange={(e) => setNewItemCategoryNote(e.target.value)}
+                      placeholder="Loại hình/đối tượng (tùy chọn)"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                    />
+                  </div>
                 </form>
               </>
             )}

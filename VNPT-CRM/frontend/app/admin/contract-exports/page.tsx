@@ -1,23 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, FileText, RefreshCw } from "lucide-react";
+import { AlertTriangle, Download, Eye, FileText, RefreshCw, Trash2 } from "lucide-react";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
+import ConfirmDeleteDialog from "@/components/admin/shared/ConfirmDeleteDialog";
+import ContractExportPreviewModal from "@/components/admin/contract/ContractExportPreviewModal";
 import {
+  deleteContract,
   downloadContractExportFile,
+  fetchContractSignedFileBlob,
   getContracts,
   getContractTemplates,
   type ContractExportFormat,
 } from "@/lib/api/contracts.api";
+import { useAuth } from "@/lib/auth/auth-context";
 import type { ContractRecord, ContractTemplateOption } from "@/lib/crm/types/crm.types";
 
 export default function ContractExportsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "Admin";
+
   const [contracts, setContracts] = useState<ContractRecord[]>([]);
   const [templates, setTemplates] = useState<ContractTemplateOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<ContractRecord | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<ContractRecord | null>(null);
+  const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
@@ -66,6 +77,24 @@ export default function ContractExportsPage() {
     }
   }
 
+  async function handleViewSignedFile(fileId: string) {
+    try {
+      const blob = await fetchContractSignedFileBlob(fileId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Không xem được file");
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingOrder) return;
+    await deleteContract(deletingOrder.id);
+    setContracts((prev) => prev.filter((row) => row.id !== deletingOrder.id));
+    setDeletingOrder(null);
+  }
+
   const columns: Column<ContractRecord>[] = [
     {
       header: "Số hợp đồng",
@@ -95,10 +124,38 @@ export default function ContractExportsPage() {
       cell: (item) => <span className="text-slate-500">{item.signedDate || "—"}</span>,
     },
     {
+      header: "File hợp đồng đã ký",
+      accessorKey: "signedFile",
+      width: 170,
+      cell: (item) =>
+        item.signedFile ? (
+          <button
+            type="button"
+            onClick={() => handleViewSignedFile(item.signedFile!.id)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-vnpt hover:underline"
+            title={item.signedFile.originalName}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Xem file ký
+          </button>
+        ) : (
+          <span className="text-xs text-slate-400">Chưa có</span>
+        ),
+    },
+    {
       header: "Thao tác",
       accessorKey: "id",
       cell: (item) => (
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPreviewOrder(item)}
+            className="flex h-7 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 text-xs font-semibold text-violet-700 hover:bg-violet-100"
+            title="Xem trước hợp đồng"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Xem</span>
+          </button>
           <button
             type="button"
             disabled={downloadingId !== null}
@@ -119,6 +176,19 @@ export default function ContractExportsPage() {
             <FileText className="h-3.5 w-3.5" />
             <span>PDF</span>
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteBlockedReason(null);
+                setDeletingOrder(item);
+              }}
+              className="flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              title="Xóa dữ liệu (vd đơn test)"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },
@@ -170,6 +240,29 @@ export default function ContractExportsPage() {
           pagination
         />
       )}
+
+      {previewOrder && (
+        <ContractExportPreviewModal order={previewOrder} onClose={() => setPreviewOrder(null)} />
+      )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deletingOrder)}
+        title="Xóa dữ liệu hợp đồng"
+        description={
+          deletingOrder ? (
+            <>
+              Xóa đơn <strong>{deletingOrder.transactionCode}</strong> của khách{" "}
+              <strong>{deletingOrder.customerName}</strong>? Toàn bộ dòng dịch vụ/thiết bị, lịch sử thu tiền
+              và lịch sử xuất đề nghị thanh toán của đơn này sẽ bị xóa theo.
+            </>
+          ) : (
+            ""
+          )
+        }
+        blockedReason={deleteBlockedReason}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeletingOrder(null)}
+      />
     </div>
   );
 }

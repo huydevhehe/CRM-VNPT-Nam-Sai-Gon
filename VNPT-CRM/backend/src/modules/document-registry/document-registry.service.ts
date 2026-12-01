@@ -1,9 +1,14 @@
 import { query } from "../../database/db.js";
+import { MemoRegistryFileService, type MemoRegistryFileDto } from "./memo-registry-file.service.js";
+
+const memoFileService = new MemoRegistryFileService();
 
 export type DocumentRegistryType = "bao-gia" | "de-nghi-thanh-toan" | "to-trinh";
 
 export interface DocumentRegistryEntry {
   type: DocumentRegistryType;
+  /** id thật của bản ghi (chỉ có ở Tờ trình — dùng để đính kèm/xem file); null ở Báo giá/ĐNTT. */
+  id: string | null;
   /** Số hiển thị đầy đủ, ví dụ "12/BG-VNPT.TPHCM-NSG". */
   displayNumber: string;
   docNumber: string;
@@ -11,6 +16,8 @@ export interface DocumentRegistryEntry {
   issuedBy: string | null;
   /** Tên khách hàng (Báo giá/ĐNTT) hoặc ghi chú (Tờ trình). */
   note: string | null;
+  /** File scan/PDF đính kèm — chỉ áp dụng cho Tờ trình. */
+  file: MemoRegistryFileDto | null;
 }
 
 const SUFFIX_BY_TYPE: Record<DocumentRegistryType, string> = {
@@ -49,40 +56,49 @@ export class DocumentRegistryService {
     );
 
     const memoRows = await query<{
+      id: string;
       doc_number: string;
       registered_at: string;
       registered_by: string | null;
       note: string | null;
     }>(
-      `SELECT doc_number, registered_at, registered_by, note FROM memo_registry
+      `SELECT id, doc_number, registered_at, registered_by, note FROM memo_registry
        ${year ? "WHERE year = ?" : ""}`,
       year ? [year] : []
     );
 
+    const memoFiles = await memoFileService.getLatestForMemos(memoRows.map((r) => r.id));
+
     const entries: DocumentRegistryEntry[] = [
       ...quoteRows.map((r) => ({
         type: "bao-gia" as const,
+        id: null,
         displayNumber: `${r.doc_number}/${SUFFIX_BY_TYPE["bao-gia"]}`,
         docNumber: r.doc_number,
         issuedAt: r.exported_at,
         issuedBy: r.exported_by,
         note: r.customer_name,
+        file: null,
       })),
       ...paymentRows.map((r) => ({
         type: "de-nghi-thanh-toan" as const,
+        id: null,
         displayNumber: `${r.doc_number}/${SUFFIX_BY_TYPE["de-nghi-thanh-toan"]}`,
         docNumber: r.doc_number,
         issuedAt: r.exported_at,
         issuedBy: r.exported_by,
         note: r.customer_name,
+        file: null,
       })),
       ...memoRows.map((r) => ({
         type: "to-trinh" as const,
+        id: r.id,
         displayNumber: `${r.doc_number}/${SUFFIX_BY_TYPE["to-trinh"]}`,
         docNumber: r.doc_number,
         issuedAt: r.registered_at,
         issuedBy: r.registered_by,
         note: r.note,
+        file: memoFiles.get(r.id) ?? null,
       })),
     ];
 

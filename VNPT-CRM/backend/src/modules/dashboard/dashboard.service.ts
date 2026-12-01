@@ -94,6 +94,32 @@ export class DashboardService {
     // 5. Recent audit logs
     const recentLogs = await query("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 10");
 
+    // 6. Board báo cáo Đơn hàng: số đơn theo nhóm dịch vụ, trạng thái triển
+    // khai và trạng thái thanh toán — số thật từ bảng contracts, không cố định.
+    const byServiceGroupRows = await query<{ service_group: string | null; count: number }>(
+      `SELECT service_group, COUNT(*) as count FROM contracts GROUP BY service_group`
+    );
+    const byPaymentStatusRows = await query<{ payment_status: string; count: number }>(
+      `SELECT payment_status, COUNT(*) as count FROM contracts GROUP BY payment_status`
+    );
+    const deploymentCompleteRows = await query<{ count: number }>(
+      `SELECT COUNT(*) as count FROM contracts WHERE deployment_status = 'Hoàn tất'`
+    );
+    const totalOrdersRows = await query<{ count: number }>(`SELECT COUNT(*) as count FROM contracts`);
+
+    const orderSummary = {
+      total: Number(totalOrdersRows[0]?.count ?? 0),
+      byServiceGroup: byServiceGroupRows.map((r) => ({
+        group: r.service_group || "Khác",
+        count: Number(r.count),
+      })),
+      byPaymentStatus: byPaymentStatusRows.map((r) => ({
+        status: r.payment_status,
+        count: Number(r.count),
+      })),
+      deploymentCompleteCount: Number(deploymentCompleteRows[0]?.count ?? 0),
+    };
+
     return {
       month,
       kpis: {
@@ -110,6 +136,7 @@ export class DashboardService {
       territorySummary: territoryRes[0],
       staffList,
       recentLogs,
+      orderSummary,
     };
   }
 }

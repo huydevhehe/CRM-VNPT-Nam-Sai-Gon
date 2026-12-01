@@ -101,6 +101,37 @@ export function deleteContractPayment(paymentId: string): Promise<ContractRecord
   });
 }
 
+export interface AddPaymentWithProofInput {
+  amount: number;
+  /** Mã chứng từ/UNC — bắt buộc. */
+  documentRef: string;
+  /** Nhân viên ghi nhận (mặc định AM phát triển, có thể đổi) — bắt buộc. */
+  staffName: string;
+  /** Trạng thái thanh toán muốn đặt sau khi ghi nhận ("Tạm ứng" hoặc "Đã thanh toán"). */
+  status: string;
+  note?: string;
+  /** Ảnh hoặc file UNC đính kèm — bắt buộc. */
+  file: File;
+}
+
+/** Ghi nhận thu tiền kèm mã chứng từ + file đính kèm bắt buộc, dùng khi đổi Trạng thái thanh toán sang Tạm ứng/Đã thanh toán. */
+export function addContractPaymentWithProof(
+  contractId: string,
+  data: AddPaymentWithProofInput
+): Promise<ContractRecord> {
+  const formData = new FormData();
+  formData.append("amount", String(data.amount));
+  formData.append("documentRef", data.documentRef);
+  formData.append("staffName", data.staffName);
+  formData.append("status", data.status);
+  if (data.note) formData.append("note", data.note);
+  formData.append("file", data.file);
+  return apiFetch<ContractRecord>(`/contracts/${contractId}/payments/with-proof`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
 export interface PaymentExportRecordDto {
   id: string;
   contractId: string;
@@ -280,4 +311,43 @@ export function deleteContract(contractId: string): Promise<DeleteContractResult
   return apiFetch<DeleteContractResultDto>(`/contracts/${contractId}`, {
     method: "DELETE",
   });
+}
+
+export interface ContractSignedFileDto {
+  id: string;
+  originalName: string;
+  createdAt: string | null;
+}
+
+/** Upload file hợp đồng đã ký (khi Trạng thái hợp đồng chuyển sang "Hoàn thiện bàn giao"). */
+export function uploadContractSignedFile(contractId: string, file: File): Promise<ContractSignedFileDto> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<ContractSignedFileDto>(`/contracts/${contractId}/signed-file`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+/** Link xem/tải file hợp đồng đã ký (dùng trực tiếp trong href/window.open, có kèm token qua query không cần — route yêu cầu đăng nhập qua cookie/; nếu dùng Bearer token thì phải fetch blob như dưới). */
+export async function fetchContractSignedFileBlob(fileId: string): Promise<Blob> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/contracts/signed-file/${fileId}/view`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Lỗi tải file (${res.status})`);
+  }
+  return res.blob();
+}
+
+/** Xóa file hợp đồng đã ký (Admin only). */
+export function deleteContractSignedFile(fileId: string): Promise<void> {
+  return apiFetch<void>(`/contracts/signed-file/${fileId}`, { method: "DELETE" });
 }

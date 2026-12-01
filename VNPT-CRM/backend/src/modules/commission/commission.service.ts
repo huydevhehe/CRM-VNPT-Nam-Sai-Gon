@@ -30,6 +30,7 @@ export interface CommissionRow {
 export interface CommissionJoinedRow extends CommissionRow {
   c_customer_name: string | null;
   c_collected_amount: number | null;
+  c_total_value: number | null;
   c_am_staff: string | null;
   c_channel: string | null;
   c_channel_source_name: string | null;
@@ -64,6 +65,8 @@ export interface CommissionRecordDto {
   customerPaidOverride: number | null;
   /** customerPaidOverride ?? customerPaidAuto. */
   customerPaid: number | null;
+  /** Tổng giá trị đơn hàng (contracts.total_value) — dùng để tính trạng thái "khách đã chi" đủ/một phần/chưa. Null nếu không gắn đơn. */
+  customerTotalValue: number | null;
   paidOutAmount: number;
   paidOutDate: string | null;
   /** amount - paidOutAmount; có thể âm nếu chi vượt. */
@@ -107,6 +110,7 @@ const COMMISSION_JOIN_SELECT = `
   SELECT cm.*,
     c.customer_name AS c_customer_name,
     c.collected_amount AS c_collected_amount,
+    c.total_value AS c_total_value,
     c.am_staff AS c_am_staff,
     c.channel AS c_channel,
     cs.name AS c_channel_source_name,
@@ -163,6 +167,7 @@ function toCommissionRecord(row: CommissionJoinedRow): CommissionRecordDto {
     customerPaidAuto,
     customerPaidOverride,
     customerPaid: customerPaidOverride ?? customerPaidAuto,
+    customerTotalValue: toNumberOrNull(row.c_total_value),
     paidOutAmount,
     paidOutDate: row.paid_out_date ?? null,
     remaining: amount - paidOutAmount,

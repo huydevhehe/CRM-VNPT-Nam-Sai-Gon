@@ -142,11 +142,11 @@ leadRouter.patch("/:id", requireAuth, requireAdmin, async (req: Request, res: Re
 leadRouter.patch("/:id/status", requireAuth, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { status } = req.body ?? {};
+    const { status, failureReason } = req.body ?? {};
 
     await assertCanAccessLead(req, id);
     const actor = await resolveActor(req);
-    const lead = await leadService.updateStatus(id, status, actor);
+    const lead = await leadService.updateStatus(id, status, actor, failureReason);
     res.json({ success: true, data: lead });
   } catch (error: any) {
     sendError(res, error, 400);

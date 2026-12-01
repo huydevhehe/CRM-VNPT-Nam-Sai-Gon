@@ -8,6 +8,9 @@ import { applyT6Schema } from "./ext/t6.js";
 import { applyT8Schema } from "./ext/t8.js";
 import { applyT10Schema } from "./ext/t10.js";
 import { applyChannelGroupSchema } from "./ext/channel-group.js";
+import { applyContractSignedFileSchema } from "./ext/contract-signed-file.js";
+import { applyContractPaymentFileSchema } from "./ext/contract-payment-file.js";
+import { applyMemoRegistryFileSchema } from "./ext/memo-registry-file.js";
 
 const IDENTIFIER_PATTERN = /^[a-z_]+$/;
 
@@ -99,6 +102,7 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("leads", "referred_by_ctv_id", "TEXT");
   await ensureColumn("leads", "note", "TEXT");
   await ensureColumn("leads", "email", "TEXT"); // không bắt buộc nhập
+  await ensureColumn("leads", "failure_reason", "TEXT"); // bắt buộc nhập khi chuyển sang "Thất bại"
 
   await ensureColumn("contracts", "territory_id", "TEXT");
   await ensureColumn("contracts", "referred_by_ctv_id", "TEXT");
@@ -189,6 +193,8 @@ export async function applySchemaExtensions(): Promise<void> {
       created_at TEXT
     )
   `);
+  await ensureColumn("contract_payments", "document_ref", "TEXT"); // mã chứng từ/UNC — bắt buộc khi ghi nhận Tạm ứng/Đã thanh toán qua đổi trạng thái
+  await ensureColumn("contract_payments", "staff_name", "TEXT"); // nhân viên ghi nhận thu — mặc định AM phát triển, có thể đổi
 
   await ensureColumn("system_settings", "payment_beneficiary", "TEXT DEFAULT 'VNPT thành phố Hồ Chí Minh'");
   await ensureColumn("system_settings", "payment_account_no", "TEXT DEFAULT '1058561111'");
@@ -322,6 +328,7 @@ export async function applySchemaExtensions(): Promise<void> {
   `);
   await run("CREATE INDEX IF NOT EXISTS ix_quote_exports_customer ON quote_exports(customer_id)");
   await ensureColumn("quote_exports", "eo_number", "TEXT");
+  await ensureColumn("quote_exports", "items_json", "TEXT"); // nhiều dòng dịch vụ/gói cước; null = báo giá cũ chỉ 1 dòng (đọc từ các cột cũ)
 
   await run(`
     CREATE TABLE IF NOT EXISTS custom_lists (
@@ -345,6 +352,13 @@ export async function applySchemaExtensions(): Promise<void> {
   // Đơn giá (chưa VAT) — chỉ dùng cho danh mục kiểu bảng giá (vd Gói dịch vụ Internet/Fiber
   // dùng để chọn nhanh khi lập Báo giá), null với các danh mục khác (vd Kênh bán).
   await ensureColumn("custom_list_items", "price", "REAL");
+  // Bộ biến mô tả thêm cho 1 mục danh mục (feedback 30.11 — mục "Sản phẩm/Dịch vụ"
+  // theo sheet "Các biến ID"): dùng chung cho mọi danh mục, trường nào không áp
+  // dụng để trống. Chỉ hiển thị tham khảo/tự điền gợi ý, không bắt buộc.
+  await ensureColumn("custom_list_items", "unit", "TEXT");
+  await ensureColumn("custom_list_items", "discount_percent", "REAL");
+  await ensureColumn("custom_list_items", "vat_percent", "REAL");
+  await ensureColumn("custom_list_items", "category_note", "TEXT");
 
   // Sổ văn bản - Tờ trình: nội dung soạn ngoài CRM, hệ thống chỉ đăng ký/cấp số
   // thủ công (nhập tay) để tránh trùng số trong năm.
@@ -479,6 +493,9 @@ export async function applySchemaExtensions(): Promise<void> {
   await applyT8Schema();
   await applyT10Schema();
   await applyChannelGroupSchema();
+  await applyContractSignedFileSchema();
+  await applyContractPaymentFileSchema();
+  await applyMemoRegistryFileSchema();
 }
 
 /**

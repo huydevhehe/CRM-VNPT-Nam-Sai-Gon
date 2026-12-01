@@ -298,12 +298,16 @@ async function sendQuoteFile(
 }
 
 function readQuoteInput(body: any) {
+  const rawItems = Array.isArray(body?.items) ? body.items : [];
+  const items = rawItems.map((it: any) => ({
+    packageName: String(it?.packageName ?? ""),
+    unit: String(it?.unit ?? ""),
+    quantity: Number(it?.quantity ?? 0),
+    unitPrice: Number(it?.unitPrice ?? 0),
+  }));
   return {
     serviceType: String(body?.serviceType ?? ""),
-    packageName: String(body?.packageName ?? ""),
-    unit: String(body?.unit ?? ""),
-    quantity: Number(body?.quantity ?? 0),
-    unitPrice: Number(body?.unitPrice ?? 0),
+    items,
     vatPercent: body?.vatPercent === undefined || body?.vatPercent === null ? undefined : Number(body.vatPercent),
     note: body?.note ? String(body.note) : undefined,
     staffName: body?.staffName ? String(body.staffName) : undefined,

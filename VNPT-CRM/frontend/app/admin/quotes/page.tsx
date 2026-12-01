@@ -107,15 +107,26 @@ export default function QuotesPage() {
     },
     {
       header: "Gói cước",
-      accessorKey: "packageName",
-      cell: (item) => (
-        <div>
-          <span className="block font-medium text-slate-800">{item.packageName}</span>
-          <span className="text-[11px] text-slate-500">
-            {item.quantity} x {formatMoney(item.unitPrice)} ₫
-          </span>
-        </div>
-      ),
+      accessorKey: "items",
+      cell: (item) => {
+        const first = item.items[0];
+        if (!first) return <span className="text-slate-400">—</span>;
+        return (
+          <div>
+            <span className="block font-medium text-slate-800">
+              {first.packageName}
+              {item.items.length > 1 && (
+                <span className="ml-1 text-[11px] font-semibold text-vnpt">
+                  (+{item.items.length - 1} dòng khác)
+                </span>
+              )}
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {first.quantity} x {formatMoney(first.unitPrice)} ₫
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: "Người lập",

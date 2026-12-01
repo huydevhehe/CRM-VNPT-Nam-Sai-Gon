@@ -23,6 +23,9 @@ import {
 } from "@/lib/api/leads.api";
 import { getTerritories } from "@/lib/api/territories.api";
 import { getStaff } from "@/lib/api/staff.api";
+import { createCustomer, getCtvOptions, CtvOption } from "@/lib/api/customers.api";
+import { getCustomerTeams, CustomerTeamRecord } from "@/lib/api/customer-teams.api";
+import CustomerForm, { CustomerFormValues, EMPTY_CUSTOMER_FORM } from "@/components/admin/customer/CustomerForm";
 import { useAuth } from "@/lib/auth/auth-context";
 import { LeadRecord, LeadStatus, StaffRecord, TerritoryRecord } from "@/lib/crm/types/crm.types";
 import { LEAD_CHANNELS, LEAD_GROUP_LABEL } from "@/lib/crm/constants/org.constants";
@@ -136,6 +139,19 @@ export default function LeadsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<LeadRecord | null>(null);
 
+  // Chuyển "Thất bại" phải nhập lý do.
+  const [failureTarget, setFailureTarget] = useState<LeadRecord | null>(null);
+  const [failureReasonInput, setFailureReasonInput] = useState("");
+  const [failureError, setFailureError] = useState<string | null>(null);
+  const [savingFailure, setSavingFailure] = useState(false);
+
+  // Chuyển "Chốt thành công" phải nhập thông tin Khách hàng để tạo hồ sơ khách.
+  const [successTarget, setSuccessTarget] = useState<LeadRecord | null>(null);
+  const [customerFormError, setCustomerFormError] = useState<string | null>(null);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [teams, setTeams] = useState<CustomerTeamRecord[]>([]);
+  const [ctvOptions, setCtvOptions] = useState<CtvOption[]>([]);
+
   const activeAms = staffList.filter(
     (s) =>
       (s.role === "AM" || s.role === "AM Bán chăm") &&
@@ -145,11 +161,15 @@ export default function LeadsPage() {
   // Danh mục phụ (Phường cho hộp Phân công, Nhân viên): lỗi ở đây không được làm hỏng bảng Lead.
   useEffect(() => {
     let isMounted = true;
-    Promise.allSettled([getTerritories(), getStaff()]).then(([wards, staff]) => {
-      if (!isMounted) return;
-      if (wards.status === "fulfilled") setTerritories(wards.value);
-      if (staff.status === "fulfilled") setStaffList(staff.value);
-    });
+    Promise.allSettled([getTerritories(), getStaff(), getCustomerTeams(), getCtvOptions()]).then(
+      ([wards, staff, teamsRes, ctvRes]) => {
+        if (!isMounted) return;
+        if (wards.status === "fulfilled") setTerritories(wards.value);
+        if (staff.status === "fulfilled") setStaffList(staff.value);
+        if (teamsRes.status === "fulfilled") setTeams(teamsRes.value);
+        if (ctvRes.status === "fulfilled") setCtvOptions(ctvRes.value);
+      }
+    );
     return () => {
       isMounted = false;
     };
@@ -380,8 +400,93 @@ export default function LeadsPage() {
       openRequest(item, next);
       return;
     }
+    // "Thất bại" phải nhập lý do; "Chốt thành công" phải nhập thông tin khách hàng để tạo hồ sơ.
+    if (next === "Thất bại") {
+      setFailureTarget(item);
+      setFailureReasonInput("");
+      setFailureError(null);
+      return;
+    }
+    if (next === "Chốt thành công") {
+      setSuccessTarget(item);
+      setCustomerFormError(null);
+      return;
+    }
     const updated = await updateLeadStatus(item.id, next);
     setData((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+  }
+
+  async function handleConfirmFailure(e: FormEvent) {
+    e.preventDefault();
+    if (!failureTarget) return;
+    if (!failureReasonInput.trim()) {
+      setFailureError("Vui lòng nhập lý do thất bại");
+      return;
+    }
+    setSavingFailure(true);
+    setFailureError(null);
+    try {
+      const updated = await updateLeadStatus(failureTarget.id, "Thất bại", failureReasonInput.trim());
+      setData((prev) => prev.map((row) => (row.id === failureTarget.id ? updated : row)));
+      setFailureTarget(null);
+    } catch (err) {
+      setFailureError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái. Vui lòng thử lại.");
+    } finally {
+      setSavingFailure(false);
+    }
+  }
+
+  async function handleConfirmCreateCustomer(values: CustomerFormValues) {
+    if (!successTarget) return;
+    setCreatingCustomer(true);
+    setCustomerFormError(null);
+    try {
+      await createCustomer({
+        name: values.name,
+        identityCode: values.identityCode || undefined,
+        type: values.type,
+        customerGroup: values.customerGroup,
+        customerCode: values.customerCode || undefined,
+        status: values.status || undefined,
+        teamId: values.teamId || undefined,
+        amStaff: values.amStaff || undefined,
+        amCaringStaff: values.amCaringStaff || undefined,
+        referredByCtvId: values.referredByCtvId || undefined,
+        channelSourceId: values.channelSourceId || undefined,
+        salesChannel: values.salesChannel || undefined,
+        territoryId: values.territoryId || undefined,
+        phone: values.phone || undefined,
+        address: values.address || undefined,
+        note: values.note || undefined,
+        contactName: values.contactName || undefined,
+        contactEmail: values.contactEmail || undefined,
+        contactTitle: values.contactTitle || undefined,
+        billingName: values.billingName || undefined,
+        billingPhone: values.billingPhone || undefined,
+        billingEmail: values.billingEmail || undefined,
+        representativeName: values.representativeName || undefined,
+        representativeTitle: values.representativeTitle || undefined,
+        representativeIdNumber: values.representativeIdNumber || undefined,
+        representativeIdIssuedAt: values.representativeIdIssuedAt || undefined,
+        representativeIdIssuedPlace: values.representativeIdIssuedPlace || undefined,
+        documentType: values.documentType || undefined,
+        identityIssuedAt: values.identityIssuedAt || undefined,
+        identityIssuedPlace: values.identityIssuedPlace || undefined,
+        identityExpiry: values.identityExpiry || undefined,
+        dateOfBirth: values.dateOfBirth || undefined,
+        paymentCode: values.paymentCode || undefined,
+      });
+
+      const updated = await updateLeadStatus(successTarget.id, "Chốt thành công");
+      setData((prev) => prev.map((row) => (row.id === successTarget.id ? updated : row)));
+      setSuccessTarget(null);
+    } catch (err) {
+      setCustomerFormError(
+        err instanceof Error ? err.message : "Không thể tạo khách hàng. Vui lòng thử lại."
+      );
+    } finally {
+      setCreatingCustomer(false);
+    }
   }
 
   const rows: LeadRowView[] = data.map((lead) => ({
@@ -458,6 +563,15 @@ export default function LeadsPage() {
             options={LEAD_STATUSES}
             onChange={(next) => handleStatusChange(item, next)}
           />
+          {item.status === "Thất bại" && item.failureReason && (
+            <span
+              data-testid="lead-failure-reason"
+              className="text-[10px] font-semibold text-rose-600"
+              title={item.failureReason}
+            >
+              Lý do: {item.failureReason}
+            </span>
+          )}
           {item.pendingStageRequest && (
             <span
               data-testid="lead-pending-request"
@@ -1138,6 +1252,104 @@ export default function LeadsPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Lý do thất bại — bắt buộc khi chuyển trạng thái sang "Thất bại" */}
+      {failureTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+          <div
+            role="dialog"
+            aria-label="Lý do thất bại"
+            data-testid="lead-failure-dialog"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Lý do thất bại</h3>
+              <button
+                type="button"
+                onClick={() => setFailureTarget(null)}
+                aria-label="Đóng"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Cơ hội: <span className="font-semibold text-slate-700">{failureTarget.customerName}</span> (
+              {failureTarget.phone})
+            </p>
+
+            <form onSubmit={handleConfirmFailure} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Nguyên nhân thất bại <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  data-testid="lead-failure-reason-input"
+                  value={failureReasonInput}
+                  onChange={(e) => setFailureReasonInput(e.target.value)}
+                  placeholder="VD: Khách hàng không có nhu cầu, giá không phù hợp, đã dùng nhà cung cấp khác..."
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+                />
+              </div>
+
+              {failureError && (
+                <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {failureError}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setFailureTarget(null)}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingFailure || !failureReasonInput.trim()}
+                  data-testid="lead-failure-submit"
+                  className="btn-label rounded-xl bg-vnpt px-3.5 py-2 text-white hover:bg-vnpt-dark disabled:opacity-60"
+                >
+                  {savingFailure ? "Đang lưu..." : "Lưu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Nhập thông tin Khách hàng — bắt buộc khi chuyển "Chốt thành công" (tạo hồ sơ khách từ Lead) */}
+      {successTarget && (
+        <CustomerForm
+          mode="create"
+          title={`Tạo Khách hàng từ Cơ hội: ${successTarget.customerName}`}
+          initialValues={{
+            ...EMPTY_CUSTOMER_FORM,
+            name: successTarget.customerName,
+            phone: successTarget.phone,
+            contactEmail: successTarget.email ?? "",
+            amStaff: successTarget.staffName === "Chưa phân công" ? "" : successTarget.staffName,
+            amCaringStaff: successTarget.staffName === "Chưa phân công" ? "" : successTarget.staffName,
+            salesChannel: successTarget.channel,
+            channelSourceId: successTarget.channelSourceId ?? "",
+            referredByCtvId: successTarget.referredByCtvId ?? "",
+            territoryId: successTarget.territoryId ?? "",
+            note: successTarget.note ?? "",
+          }}
+          territories={territories}
+          teams={teams}
+          staffNames={activeAms.map((s) => s.name)}
+          ctvOptions={ctvOptions}
+          submitting={creatingCustomer}
+          error={customerFormError}
+          onSubmit={handleConfirmCreateCustomer}
+          onCancel={() => setSuccessTarget(null)}
+        />
       )}
 
       <ConfirmDeleteDialog

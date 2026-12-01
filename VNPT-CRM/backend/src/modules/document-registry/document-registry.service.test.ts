@@ -66,10 +66,7 @@ test("list gộp cả 3 loại văn bản, định dạng số đúng hậu tố
 
   await quoteService.confirmExport("CUS-SVB-1", {
     serviceType: "Internet",
-    packageName: "Gói A",
-    unit: "Gói",
-    quantity: 1,
-    unitPrice: 100000,
+    items: [{ packageName: "Gói A", unit: "Gói", quantity: 1, unitPrice: 100000 }],
     exportedBy: "Khoa",
   });
   await paymentService.confirmExport("HD-SVB-1", { exportedBy: "Khoa" });

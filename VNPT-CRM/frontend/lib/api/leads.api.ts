@@ -87,10 +87,14 @@ export function updateLead(id: string, data: UpdateLeadInput): Promise<LeadRecor
   });
 }
 
-export function updateLeadStatus(id: string, status: LeadStatus): Promise<LeadRecord> {
+export function updateLeadStatus(
+  id: string,
+  status: LeadStatus,
+  failureReason?: string
+): Promise<LeadRecord> {
   return apiFetch<LeadRecord>(`/leads/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, failureReason }),
   });
 }
 

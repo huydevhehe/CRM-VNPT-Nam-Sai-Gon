@@ -19,12 +19,20 @@ export interface DashboardTerritorySummary {
   totalDeployed: number;
 }
 
+export interface DashboardOrderSummary {
+  total: number;
+  byServiceGroup: { group: string; count: number }[];
+  byPaymentStatus: { status: string; count: number }[];
+  deploymentCompleteCount: number;
+}
+
 export interface DashboardSummary {
   month: string;
   kpis: DashboardKpis;
   territorySummary: DashboardTerritorySummary;
   staffList: StaffRecord[];
   recentLogs: AuditLogRecord[];
+  orderSummary: DashboardOrderSummary;
 }
 
 interface DashboardStatsApiResponse {
@@ -37,6 +45,7 @@ interface DashboardStatsApiResponse {
   // nên đã là camelCase (StaffRecordDto, kèm revenue) — không cần map lại từ snake_case.
   staffList: StaffRecord[];
   recentLogs: AuditLogRecord[];
+  orderSummary: DashboardOrderSummary;
 }
 
 /**
@@ -67,5 +76,6 @@ export async function getDashboardSummary(
     territorySummary: payload.territorySummary,
     staffList: payload.staffList || [],
     recentLogs: payload.recentLogs || [],
+    orderSummary: payload.orderSummary || { total: 0, byServiceGroup: [], byPaymentStatus: [], deploymentCompleteCount: 0 },
   };
 }

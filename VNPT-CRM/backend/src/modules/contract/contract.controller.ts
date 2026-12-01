@@ -31,6 +31,15 @@ import {
 } from "./docx-to-pdf.js";
 import { ContractImportService, ContractImportServiceError } from "./contract-import/contract-import.service.js";
 import { asciiSafeFilename } from "../../utils/http-filename.js";
+import fs from "fs";
+import {
+  ContractSignedFileService,
+  ContractSignedFileServiceError,
+} from "./contract-signed-file.service.js";
+import {
+  ContractPaymentFileService,
+  ContractPaymentFileServiceError,
+} from "./contract-payment-file.service.js";
 
 function contractErrorStatus(error: unknown, notFound = "Không tìm thấy Hợp đồng"): number {
   if (error instanceof ContractForbiddenError) return 403;
@@ -45,6 +54,18 @@ const paymentRequestService = new PaymentRequestService();
 const contractImportService = new ContractImportService();
 const contractTemplateExportService = new ContractTemplateExportService();
 const contractTemplateRegistry = new ContractTemplateRegistryService();
+const contractSignedFileService = new ContractSignedFileService();
+const contractPaymentFileService = new ContractPaymentFileService();
+
+function sendSignedFileError(res: Response, error: any) {
+  const status = error instanceof ContractSignedFileServiceError ? error.status : 500;
+  res.status(status).json({ success: false, message: error.message });
+}
+
+function sendPaymentFileError(res: Response, error: any) {
+  const status = error instanceof ContractPaymentFileServiceError ? error.status : 500;
+  res.status(status).json({ success: false, message: error.message });
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -211,6 +232,13 @@ contractRouter.get("/payment-requests", requireAuth, async (req: Request, res: R
 contractRouter.get("/", async (req: Request, res: Response) => {
   try {
     const contracts = await contractService.getAll(await resolveStaffScope(req));
+    const signedFiles = await contractSignedFileService.getLatestForContracts(contracts.map((c) => c.id));
+    for (const contract of contracts) {
+      const file = signedFiles.get(contract.id);
+      contract.signedFile = file
+        ? { id: file.id, originalName: file.originalName, createdAt: file.createdAt }
+        : null;
+    }
     res.json({ success: true, data: contracts });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -400,6 +428,62 @@ contractRouter.delete("/payments/:paymentId", requireAuth, requireAdmin, async (
     res.status(statusCode).json({ success: false, message: error.message });
   }
 });
+
+// POST /api/contracts/:id/payments/with-proof — ghi nhận thu tiền kèm mã chứng từ + file
+// đính kèm bắt buộc, dùng khi đổi Trạng thái thanh toán sang "Tạm ứng"/"Đã thanh toán".
+contractRouter.post(
+  "/:id/payments/with-proof",
+  requireAuth,
+  handleImportUpload,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+      await contractService.assertCanAccess(id, await resolveStaffScope(req));
+      const { amount, documentRef, staffName, status, note } = req.body ?? {};
+
+      if (!documentRef || !String(documentRef).trim()) {
+        res.status(400).json({ success: false, message: "Vui lòng nhập mã chứng từ" });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ success: false, message: "Vui lòng đính kèm ảnh hoặc file UNC" });
+        return;
+      }
+
+      const actorName = req.user?.name ?? req.user?.id ?? "Admin";
+      const result = await contractService.addPayment(
+        id,
+        {
+          amount: Number(amount),
+          documentRef: String(documentRef),
+          staffName: staffName ? String(staffName) : undefined,
+          note: note ? String(note) : undefined,
+          forceStatus: status ? String(status) : undefined,
+        },
+        actorName
+      );
+
+      await contractPaymentFileService.save(
+        result.paymentId,
+        {
+          originalname: req.file.originalname,
+          buffer: req.file.buffer,
+          mimetype: req.file.mimetype,
+          size: req.file.size,
+        },
+        actorName
+      );
+
+      res.status(201).json({ success: true, data: result });
+    } catch (error: any) {
+      if (error instanceof ContractPaymentFileServiceError) {
+        sendPaymentFileError(res, error);
+        return;
+      }
+      res.status(contractErrorStatus(error)).json({ success: false, message: error.message });
+    }
+  }
+);
 
 // DELETE /api/contracts/:id (T10, STT 11) — chỉ Admin. Xóa cùng transaction các
 // dòng/dịch vụ/thanh toán/lịch sử đề nghị thanh toán; chặn 409 khi đã có hoa
@@ -636,3 +720,86 @@ contractRouter.patch("/:id/status", requireAuth, async (req: Request, res: Respo
     res.status(contractErrorStatus(error)).json({ success: false, message: error.message });
   }
 });
+
+// POST /api/contracts/:id/signed-file — upload file hợp đồng đã ký (khi Trạng thái hợp đồng = "Hoàn thiện bàn giao").
+contractRouter.post(
+  "/:id/signed-file",
+  requireAuth,
+  handleImportUpload,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+      await contractService.assertCanAccess(id, await resolveStaffScope(req));
+      if (!req.file) {
+        res.status(400).json({ success: false, message: "Vui lòng chọn file để tải lên" });
+        return;
+      }
+      const uploader = req.user?.name ?? req.user?.id ?? "Admin";
+      const doc = await contractSignedFileService.save(
+        id,
+        {
+          originalname: req.file.originalname,
+          buffer: req.file.buffer,
+          mimetype: req.file.mimetype,
+          size: req.file.size,
+        },
+        uploader
+      );
+      res.status(201).json({ success: true, data: doc });
+    } catch (error: any) {
+      sendSignedFileError(res, error);
+    }
+  }
+);
+
+// GET /api/contracts/:id/signed-file — metadata file mới nhất (null nếu chưa có).
+contractRouter.get("/:id/signed-file", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await contractService.assertCanAccess(id, await resolveStaffScope(req));
+    const doc = await contractSignedFileService.getLatestForContract(id);
+    res.json({ success: true, data: doc });
+  } catch (error: any) {
+    sendSignedFileError(res, error);
+  }
+});
+
+// GET /api/contracts/signed-file/:fileId/view — xem/tải file (inline để trình duyệt tự mở nếu là PDF/ảnh).
+contractRouter.get(
+  "/signed-file/:fileId/view",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const file = await contractSignedFileService.getFile(req.params.fileId);
+      if (!fs.existsSync(file.path)) {
+        res.status(404).json({ success: false, message: "Không tìm thấy file trên server" });
+        return;
+      }
+      if (file.mime) {
+        res.setHeader("Content-Type", file.mime);
+      }
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename*=UTF-8''${encodeURIComponent(file.originalName)}`
+      );
+      res.sendFile(file.path);
+    } catch (error: any) {
+      sendSignedFileError(res, error);
+    }
+  }
+);
+
+// DELETE /api/contracts/signed-file/:fileId — chỉ Admin.
+contractRouter.delete(
+  "/signed-file/:fileId",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response) => {
+    try {
+      await contractSignedFileService.remove(req.params.fileId);
+      res.json({ success: true, message: "Đã xóa file hợp đồng" });
+    } catch (error: any) {
+      sendSignedFileError(res, error);
+    }
+  }
+);

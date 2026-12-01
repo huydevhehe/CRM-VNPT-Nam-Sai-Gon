@@ -4,17 +4,31 @@ import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import { query, transaction } from "../../database/db.js";
 
-export interface CreateQuoteInput {
-  serviceType: string;
+export interface QuoteLineInput {
   packageName: string;
   unit: string;
   quantity: number;
   unitPrice: number;
+}
+
+export interface CreateQuoteInput {
+  serviceType: string;
+  /** Nhiều dòng dịch vụ/gói cước trong cùng 1 báo giá — luôn ít nhất 1 dòng. */
+  items: QuoteLineInput[];
   vatPercent?: number;
   note?: string;
   staffName?: string;
   /** Số EO từ hệ thống E-Office bên ngoài — nhập tay tự do, không bắt buộc. */
   eoNumber?: string | null;
+}
+
+export interface QuoteLineData {
+  stt: number;
+  goiCuocDichVu: string;
+  donViTinhDichVu: string;
+  soLuongDichVu: string;
+  donGiaDichVu: string;
+  thanhTienDichVu: string;
 }
 
 export interface QuoteData {
@@ -31,11 +45,7 @@ export interface QuoteData {
   soDienThoaiNhanVien: string;
   emailVNPTNhanVien: string;
   tenNhanVien: string;
-  goiCuocDichVu: string;
-  donViTinhDichVu: string;
-  soLuongDichVu: string;
-  donGiaDichVu: string;
-  thanhTienDichVu: string;
+  items: QuoteLineData[];
   tongThanhTienChuaVAT: string;
   thueVAT: string;
   soTienThueVAT: string;
@@ -52,10 +62,7 @@ export interface QuoteExportRecord {
   exportedBy: string | null;
   exportedAt: string;
   serviceType: string;
-  packageName: string;
-  unit: string;
-  quantity: number;
-  unitPrice: number;
+  items: QuoteLineInput[];
   vatPercent: number;
   note: string | null;
   staffName: string | null;
@@ -102,10 +109,31 @@ interface QuoteExportRow {
   unit: string | null;
   quantity: number | null;
   unit_price: number | null;
+  items_json?: string | null;
   vat_percent: number | null;
   note: string | null;
   staff_name: string | null;
   customer_name?: string | null;
+}
+
+/** Báo giá tạo trước khi hỗ trợ nhiều dòng chỉ có 1 dòng lưu ở các cột cũ (không có items_json). */
+function parseItemsJson(r: QuoteExportRow): QuoteLineInput[] {
+  if (r.items_json) {
+    try {
+      const parsed = JSON.parse(r.items_json);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch {
+      // Dữ liệu hỏng -> rơi về fallback dòng đơn dưới đây.
+    }
+  }
+  return [
+    {
+      packageName: r.package_name || "",
+      unit: r.unit || "",
+      quantity: Number(r.quantity || 0),
+      unitPrice: Number(r.unit_price || 0),
+    },
+  ];
 }
 
 function toExportRecord(r: QuoteExportRow): QuoteExportRecord {
@@ -117,10 +145,7 @@ function toExportRecord(r: QuoteExportRow): QuoteExportRecord {
     exportedBy: r.exported_by,
     exportedAt: r.exported_at,
     serviceType: r.service_type || "",
-    packageName: r.package_name || "",
-    unit: r.unit || "",
-    quantity: Number(r.quantity || 0),
-    unitPrice: Number(r.unit_price || 0),
+    items: parseItemsJson(r),
     vatPercent: Number(r.vat_percent ?? 10),
     note: r.note,
     staffName: r.staff_name,
@@ -199,16 +224,31 @@ export class QuoteService {
     }
 
     if (!input.serviceType) missingFields.push("Loại hình dịch vụ");
-    if (!input.packageName) missingFields.push("Gói cước / nội dung");
-    if (!input.quantity) missingFields.push("Số lượng");
-    if (!input.unitPrice) missingFields.push("Đơn giá");
+    const items = input.items ?? [];
+    if (items.length === 0) {
+      missingFields.push("Gói cước / nội dung");
+    } else if (items.some((it) => !it.packageName || !it.unit || !it.quantity || !it.unitPrice)) {
+      missingFields.push("Thông tin dòng dịch vụ (gói cước/đơn vị tính/số lượng/đơn giá)");
+    }
 
-    const quantity = Number(input.quantity || 0);
-    const unitPrice = Number(input.unitPrice || 0);
     const vatPercent = input.vatPercent ?? 10;
-    const thanhTien = quantity * unitPrice;
-    const soTienThueVAT = thanhTien * (vatPercent / 100);
-    const tongSauVAT = thanhTien + soTienThueVAT;
+    let sumChuaVAT = 0;
+    const lineData: QuoteLineData[] = items.map((it, idx) => {
+      const quantity = Number(it.quantity || 0);
+      const unitPrice = Number(it.unitPrice || 0);
+      const thanhTien = quantity * unitPrice;
+      sumChuaVAT += thanhTien;
+      return {
+        stt: idx + 1,
+        goiCuocDichVu: it.packageName || "",
+        donViTinhDichVu: it.unit || "",
+        soLuongDichVu: String(quantity),
+        donGiaDichVu: formatMoney(unitPrice),
+        thanhTienDichVu: formatMoney(thanhTien),
+      };
+    });
+    const soTienThueVAT = sumChuaVAT * (vatPercent / 100);
+    const tongSauVAT = sumChuaVAT + soTienThueVAT;
 
     return {
       soBaoGia: docNumber,
@@ -224,12 +264,8 @@ export class QuoteService {
       soDienThoaiNhanVien: staffPhone,
       emailVNPTNhanVien: staffEmail,
       tenNhanVien: staffNameInput,
-      goiCuocDichVu: input.packageName || "",
-      donViTinhDichVu: input.unit || "",
-      soLuongDichVu: String(quantity),
-      donGiaDichVu: formatMoney(unitPrice),
-      thanhTienDichVu: formatMoney(thanhTien),
-      tongThanhTienChuaVAT: formatMoney(thanhTien),
+      items: lineData,
+      tongThanhTienChuaVAT: formatMoney(sumChuaVAT),
       thueVAT: String(vatPercent),
       soTienThueVAT: formatMoney(soTienThueVAT),
       tongThanhTienSauVAT: formatMoney(tongSauVAT),
@@ -281,10 +317,7 @@ export class QuoteService {
   async buildDataForExport(record: QuoteExportRecord): Promise<QuoteData> {
     return this.buildData(record.customerId, record.docNumber, {
       serviceType: record.serviceType,
-      packageName: record.packageName,
-      unit: record.unit,
-      quantity: record.quantity,
-      unitPrice: record.unitPrice,
+      items: record.items,
       vatPercent: record.vatPercent,
       note: record.note || undefined,
       staffName: record.staffName || undefined,
@@ -348,21 +381,24 @@ export class QuoteService {
       const exportedAt = now.toISOString();
       const vatPercent = input.vatPercent ?? 10;
       const eoNumber = input.eoNumber?.trim() || null;
+      const items = input.items ?? [];
+      const firstItem = items[0] ?? { packageName: "", unit: "", quantity: 0, unitPrice: 0 };
       await tx.run(
         `INSERT INTO quote_exports (
           id, customer_id, doc_number, eo_number, service_type, package_name, unit, quantity, unit_price,
-          vat_percent, note, staff_name, exported_by, exported_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          items_json, vat_percent, note, staff_name, exported_by, exported_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           customerId,
           docNumber,
           eoNumber,
           input.serviceType,
-          input.packageName,
-          input.unit,
-          input.quantity,
-          input.unitPrice,
+          firstItem.packageName,
+          firstItem.unit,
+          firstItem.quantity,
+          firstItem.unitPrice,
+          JSON.stringify(items),
           vatPercent,
           input.note || null,
           input.staffName || null,
@@ -380,10 +416,7 @@ export class QuoteService {
           exportedBy: input.exportedBy,
           exportedAt,
           serviceType: input.serviceType,
-          packageName: input.packageName,
-          unit: input.unit,
-          quantity: input.quantity,
-          unitPrice: input.unitPrice,
+          items,
           vatPercent,
           note: input.note || null,
           staffName: input.staffName || null,

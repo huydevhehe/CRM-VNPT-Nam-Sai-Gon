@@ -156,3 +156,25 @@ export async function deleteDebtsByMonth(month: string): Promise<number> {
   }
   return payload.removedCount ?? 0;
 }
+
+/**
+ * Nhân viên chăm (hoặc Admin) ghi nhận đã thu nợ cho 1 thuê bao — chuyển
+ * trạng thái sang "Đã gạch nợ". Gọi `PATCH /api/debts/:id/gach-no`.
+ * Nhân viên thường chỉ gạch nợ được bản ghi của chính mình (backend ép).
+ */
+export async function gachNoDebt(
+  id: string,
+  amount: number,
+  documentRef?: string
+): Promise<void> {
+  const payload = await apiFetchRaw<{ success: boolean; message?: string }>(
+    `/debts/${id}/gach-no`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ amount, documentRef: documentRef || undefined }),
+    }
+  );
+  if (!payload || payload.success === false) {
+    throw new Error(payload?.message || "Gạch nợ thất bại");
+  }
+}

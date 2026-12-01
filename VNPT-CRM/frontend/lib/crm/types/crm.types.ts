@@ -9,7 +9,7 @@ export type RenewalStatus = "Chưa xử lý" | "Khách hẹn thanh toán" | "Ho�
 export type RenewalFailureReason = "Tạm ngưng" | "Thanh lý";
 
 export type DeploymentStatus = "Chưa triển khai" | "Đang triển khai" | "Hoàn tất" | "Tạm dừng" | "Hủy";
-export type PaymentStatus = "Chưa thanh toán" | "Đã thanh toán";
+export type PaymentStatus = "Chưa thanh toán" | "Tạm ứng" | "Đã thanh toán";
 export type DocumentStatus = "Soạn thảo" | "Khách trình ký" | "Hoàn thiện bàn giao";
 
 export type LeadStatus = "Mới tiếp nhận" | "Đã liên hệ" | "Đang tư vấn" | "Chốt thành công" | "Thất bại";
@@ -148,6 +148,8 @@ export interface LeadRecord {
   channelSourceName?: string | null;
   channelSourceKind?: "online" | "partner" | null;
   note?: string | null;
+  /** Lý do thất bại — chỉ có giá trị khi status = "Thất bại". */
+  failureReason?: string | null;
   /** Yêu cầu quay lại bước trước đang chờ Admin duyệt. */
   pendingStageRequest?: LeadPendingStageRequest | null;
 }
@@ -233,6 +235,10 @@ export interface ContractRecord {
   items?: ContractItemRecord[];
   /** Mẫu hợp đồng (T10, STT 11) — null cho đơn cũ, bắt buộc khi tạo mới. */
   contractTemplate?: string | null;
+  /** Tự tính: "Đã hoàn thành" khi Triển khai+Thanh toán+Hợp đồng đều xong. */
+  overallStatus?: "Đã hoàn thành" | "Chưa hoàn thành";
+  /** File hợp đồng đã ký mới nhất — chỉ có khi lấy từ danh sách (GET /contracts). */
+  signedFile?: { id: string; originalName: string; createdAt: string | null } | null;
 }
 
 /** Một mẫu trong bộ hợp đồng chuẩn (T10, STT 11). `available = false` -> chưa có file mẫu, chỉ hiển thị "Chưa có mẫu". */
@@ -272,6 +278,8 @@ export interface CommissionRecord {
   customerPaidOverride: number | null;
   /** customerPaidOverride ?? customerPaidAuto. */
   customerPaid: number | null;
+  /** Tổng giá trị đơn hàng — dùng tính trạng thái "khách đã chi" đủ/một phần/chưa. */
+  customerTotalValue: number | null;
   paidOutAmount: number;
   paidOutDate: string | null;
   /** amount - paidOutAmount; có thể âm nếu chi vượt. */

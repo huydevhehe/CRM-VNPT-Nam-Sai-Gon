@@ -424,12 +424,17 @@ export async function fetchCustomerDocumentPreviewPdf(documentId: string): Promi
   return res.blob();
 }
 
-export interface QuoteInput {
-  serviceType: string;
+export interface QuoteLineInput {
   packageName: string;
   unit: string;
   quantity: number;
   unitPrice: number;
+}
+
+export interface QuoteInput {
+  serviceType: string;
+  /** Nhiều dòng dịch vụ/gói cước trong cùng 1 báo giá — luôn ít nhất 1 dòng. */
+  items: QuoteLineInput[];
   vatPercent?: number;
   note?: string;
   staffName?: string;
@@ -444,10 +449,7 @@ export interface QuoteExportRecordDto {
   exportedBy: string | null;
   exportedAt: string;
   serviceType: string;
-  packageName: string;
-  unit: string;
-  quantity: number;
-  unitPrice: number;
+  items: QuoteLineInput[];
   vatPercent: number;
   note: string | null;
   staffName: string | null;
