@@ -10,10 +10,14 @@ test.describe("API Báo giá (POST /api/customers/:id/quote/preview, /confirm, G
 
   const sampleQuoteInput = {
     serviceType: "Dịch vụ Internet cáp quang",
-    packageName: "Gói FiberVNN 100Mbps",
-    unit: "Gói/tháng",
-    quantity: 2,
-    unitPrice: 500000,
+    items: [
+      {
+        packageName: "Gói FiberVNN 100Mbps",
+        unit: "Gói/tháng",
+        quantity: 2,
+        unitPrice: 500000,
+      },
+    ],
     vatPercent: 10,
     note: "E2E test",
   };
