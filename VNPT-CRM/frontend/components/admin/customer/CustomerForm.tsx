@@ -30,6 +30,8 @@ export interface CustomerFormValues {
   type: CustomerType;
   customerGroup: CustomerGroup;
   customerCode: string;
+  /** Mã hợp đồng gán từ OneBSS — mỗi khách 1 mã, dùng ghép Số hợp đồng ở Đơn hàng. */
+  contractCode: string;
   status: string;
   teamId: string;
   amStaff: string;
@@ -66,6 +68,7 @@ export const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
   type: TYPE_OPTIONS[0],
   customerGroup: GROUP_OPTIONS[0],
   customerCode: "",
+  contractCode: "",
   status: "",
   teamId: "",
   amStaff: "",
@@ -103,6 +106,7 @@ export function customerToFormValues(customer: CustomerRecord): CustomerFormValu
     type: customer.type,
     customerGroup: customer.group,
     customerCode: customer.customerCode || "",
+    contractCode: customer.contractCode || "",
     status: customer.status || "",
     teamId: customer.teamId || "",
     amStaff: customer.amStaff || "",
@@ -286,6 +290,18 @@ export default function CustomerForm({
                   id="cf-customer-code"
                   value={values.customerCode}
                   onChange={(e) => set("customerCode", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cf-contract-code" className={labelClass}>
+                  Mã hợp đồng
+                </label>
+                <input
+                  id="cf-contract-code"
+                  value={values.contractCode}
+                  onChange={(e) => set("contractCode", e.target.value)}
+                  placeholder="Mã từ OneBSS (nếu có)"
                   className={inputClass}
                 />
               </div>

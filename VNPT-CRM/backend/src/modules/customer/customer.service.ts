@@ -207,6 +207,7 @@ export class CustomerService {
       identityExpiry?: string;
       dateOfBirth?: string;
       paymentCode?: string;
+      contractCode?: string;
     },
     operator?: CustomerOperator
   ) {
@@ -273,8 +274,9 @@ export class CustomerService {
         contact_name, contact_email, contact_title, billing_name, billing_phone, billing_email, note, referred_by_ctv_id,
         channel_source_id, representative_name, representative_title, representative_id_number,
         representative_id_issued_at, representative_id_issued_place,
-        document_type, identity_issued_at, identity_issued_place, identity_expiry, date_of_birth, payment_code
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        document_type, identity_issued_at, identity_issued_place, identity_expiry, date_of_birth, payment_code,
+        contract_code
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         data.name,
@@ -313,6 +315,7 @@ export class CustomerService {
         data.identityExpiry || null,
         data.dateOfBirth || null,
         data.paymentCode || null,
+        data.contractCode || null,
       ]
     );
 
@@ -427,6 +430,7 @@ export class CustomerService {
       identityExpiry: "identity_expiry",
       dateOfBirth: "date_of_birth",
       paymentCode: "payment_code",
+      contractCode: "contract_code",
     };
 
     if (patch.customerGroup !== undefined && !isValidGroup(patch.customerGroup)) {

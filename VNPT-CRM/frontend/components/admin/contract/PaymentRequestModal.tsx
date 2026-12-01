@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle, Download, Edit2, FileText, X } from "lucide
 import {
   confirmPaymentRequest,
   downloadPaymentRequestFile,
+  fetchPaymentRequestPreviewDocx,
   fetchPaymentRequestPreviewPdf,
   getPaymentRequestPreview,
   type ConfirmedPaymentExportDto,
@@ -60,6 +61,7 @@ export default function PaymentRequestModal({
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState<ConfirmedPaymentExportDto | null>(null);
   const [downloading, setDownloading] = useState<PaymentRequestFormat | null>(null);
+  const [downloadingDraft, setDownloadingDraft] = useState(false);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [pdfPreviewLoading, setPdfPreviewLoading] = useState(false);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -179,6 +181,19 @@ export default function PaymentRequestModal({
       setError(err instanceof Error ? err.message : "Không thể tải file. Vui lòng thử lại.");
     } finally {
       setDownloading(null);
+    }
+  }
+
+  async function handleDownloadDraftDocx() {
+    setDownloadingDraft(true);
+    setError(null);
+    try {
+      const blob = await fetchPaymentRequestPreviewDocx(order.id, numberEdited ? docNumber : undefined);
+      saveBlob(blob, `De-nghi-thanh-toan_${order.transactionCode}-nhap.docx`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể tải file Word nháp. Vui lòng thử lại.");
+    } finally {
+      setDownloadingDraft(false);
     }
   }
 
@@ -448,13 +463,24 @@ export default function PaymentRequestModal({
               </p>
             )}
 
-            <div className="flex justify-end gap-2 border-t pt-2">
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-2">
               <button
                 type="button"
                 onClick={onClose}
                 className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
               >
                 Hủy
+              </button>
+              <button
+                type="button"
+                data-testid="pr-download-draft-docx"
+                disabled={downloadingDraft}
+                onClick={handleDownloadDraftDocx}
+                title="Tải file Word nháp để tham khảo/trình ký nội bộ — chưa cấp số"
+                className="flex items-center gap-1.5 rounded-xl border border-vnpt px-3.5 py-2 text-xs font-bold text-vnpt hover:bg-sky-50 disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                <span>{downloadingDraft ? "Đang tạo file..." : "Tải Word (nháp)"}</span>
               </button>
               <button
                 type="button"

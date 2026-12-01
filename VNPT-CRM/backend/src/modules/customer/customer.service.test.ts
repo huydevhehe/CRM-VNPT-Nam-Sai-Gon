@@ -61,6 +61,26 @@ test("create and update store representative (người đại diện) fields, op
   assert.equal(updated.representative_id_number, "079094001234");
 });
 
+test("create and update store contractCode (Mã hợp đồng, mỗi khách 1 mã từ OneBSS)", async () => {
+  const service = new CustomerService();
+  const suffix = Date.now();
+
+  const created = await service.create({
+    name: `Công ty Test Mã Hợp Đồng ${suffix}`,
+    type: "Doanh nghiệp",
+    customerGroup: "Tự phát triển",
+    contractCode: `HD${suffix}`,
+  });
+  assert.equal(created.customer.contract_code, `HD${suffix}`);
+
+  const updated = await service.update(
+    created.customer.id,
+    { contractCode: `HD${suffix}-moi` },
+    { name: "Quản trị viên", role: "Admin" }
+  );
+  assert.equal(updated.contract_code, `HD${suffix}-moi`);
+});
+
 test("create without representative fields leaves them empty (không bắt buộc)", async () => {
   const service = new CustomerService();
   const suffix = Date.now();

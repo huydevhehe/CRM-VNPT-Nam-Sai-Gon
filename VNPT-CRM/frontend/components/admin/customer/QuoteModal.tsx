@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle, Download, X } from "lucide-react";
 import {
   confirmQuote,
   downloadQuoteFile,
+  fetchQuotePreviewDocx,
   fetchQuotePreviewPdf,
   getQuotePreview,
   type ConfirmedQuoteExportDto,
@@ -78,6 +79,7 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState<ConfirmedQuoteExportDto | null>(null);
   const [downloading, setDownloading] = useState<QuoteFormat | null>(null);
+  const [downloadingDraft, setDownloadingDraft] = useState(false);
   const [catalogItems, setCatalogItems] = useState<CustomListItem[]>([]);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [pdfPreviewLoading, setPdfPreviewLoading] = useState(false);
@@ -231,6 +233,19 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
       setError(err instanceof Error ? err.message : "Không thể cấp số báo giá. Vui lòng thử lại.");
     } finally {
       setConfirming(false);
+    }
+  }
+
+  async function handleDownloadDraftDocx() {
+    setDownloadingDraft(true);
+    setError(null);
+    try {
+      const blob = await fetchQuotePreviewDocx(customerId, input, preview?.suggestedDocNumber);
+      saveBlob(blob, "Bao-gia-nhap.docx");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể tải file Word nháp. Vui lòng thử lại.");
+    } finally {
+      setDownloadingDraft(false);
     }
   }
 
@@ -556,13 +571,24 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
               </p>
             )}
 
-            <div className="flex justify-end gap-2 border-t pt-2">
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-2">
               <button
                 type="button"
                 onClick={onClose}
                 className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
               >
                 Hủy
+              </button>
+              <button
+                type="button"
+                data-testid="quo-download-draft-docx"
+                disabled={downloadingDraft || !hasRequiredFields(input)}
+                onClick={handleDownloadDraftDocx}
+                title="Tải file Word nháp để tham khảo/trình ký nội bộ — chưa cấp số"
+                className="flex items-center gap-1.5 rounded-xl border border-vnpt px-3.5 py-2 text-xs font-bold text-vnpt hover:bg-sky-50 disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                <span>{downloadingDraft ? "Đang tạo file..." : "Tải Word (nháp)"}</span>
               </button>
               <button
                 type="button"

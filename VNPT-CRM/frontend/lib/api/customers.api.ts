@@ -54,6 +54,7 @@ interface CustomerApiRow {
   identity_expiry?: string | null;
   date_of_birth?: string | null;
   payment_code?: string | null;
+  contract_code?: string | null;
 }
 
 function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
@@ -106,6 +107,7 @@ function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
     identityExpiry: row.identity_expiry || undefined,
     dateOfBirth: row.date_of_birth || undefined,
     paymentCode: row.payment_code || undefined,
+    contractCode: row.contract_code || undefined,
   };
 }
 
@@ -164,6 +166,8 @@ export interface CreateCustomerInput {
   dateOfBirth?: string;
   /** Mã thanh toán. */
   paymentCode?: string;
+  /** Mã hợp đồng gán từ OneBSS — mỗi khách 1 mã, dùng ghép Số hợp đồng ở Đơn hàng. */
+  contractCode?: string;
 }
 
 export type UpdateCustomerInput = Partial<CreateCustomerInput>;
@@ -492,6 +496,38 @@ export async function fetchQuotePreviewPdf(
   try {
     res = await fetch(
       `${API_BASE_URL}/customers/${encodeURIComponent(customerId)}/quote/preview-file${query}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(input),
+      }
+    );
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Lỗi tải file (${res.status})`);
+  }
+  return res.blob();
+}
+
+/** Tải file Word nháp của báo giá, KHÔNG cấp số (số hiển thị chỉ là số dự kiến). */
+export async function fetchQuotePreviewDocx(
+  customerId: string,
+  input: QuoteInput,
+  docNumber?: string
+): Promise<Blob> {
+  const params = new URLSearchParams({ format: "docx" });
+  if (docNumber?.trim()) params.set("docNumber", docNumber.trim());
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(
+      `${API_BASE_URL}/customers/${encodeURIComponent(customerId)}/quote/preview-file?${params.toString()}`,
       {
         method: "POST",
         headers: {

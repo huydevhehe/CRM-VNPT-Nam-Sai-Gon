@@ -71,6 +71,9 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("customers", "identity_expiry", "TEXT");
   await ensureColumn("customers", "date_of_birth", "TEXT");
   await ensureColumn("customers", "payment_code", "TEXT");
+  // Mã hợp đồng gán từ OneBSS vào hồ sơ khách hàng — mỗi khách 1 mã duy nhất,
+  // dùng để ghép thành Số hợp đồng ở Đơn hàng (Mã hợp đồng_Mã giao dịch).
+  await ensureColumn("customers", "contract_code", "TEXT");
 
   await run(`
     CREATE TABLE IF NOT EXISTS customer_teams (

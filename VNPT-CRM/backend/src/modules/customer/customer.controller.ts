@@ -328,15 +328,17 @@ customerRouter.post("/:id/quote/preview", requireAuth, async (req: Request, res:
   }
 });
 
-// POST /api/customers/:id/quote/preview-file?docNumber= — xem trước bản in (PDF), không cấp số.
+// POST /api/customers/:id/quote/preview-file?docNumber=&format= — xem trước/tải nháp (PDF hoặc
+// Word), KHÔNG cấp số báo giá. Mặc định format=pdf (xem inline); format=docx tải file đính kèm.
 customerRouter.post("/:id/quote/preview-file", requireAuth, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const docNumber = req.query.docNumber ? String(req.query.docNumber) : undefined;
+    const format = req.query.format === "docx" ? "docx" : "pdf";
     const suggested = await quoteService.suggestNextDocNumber(new Date().getFullYear());
     const shown = docNumber?.trim() || suggested || "…";
     const data = await quoteService.buildData(id, shown, readQuoteInput(req.body));
-    await sendQuoteFile(res, data, "pdf", "inline");
+    await sendQuoteFile(res, data, format, format === "pdf" ? "inline" : "attachment");
   } catch (error: any) {
     sendQuoteError(res, error);
   }

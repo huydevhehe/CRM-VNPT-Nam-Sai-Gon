@@ -77,8 +77,8 @@ const PREPAID_METHOD = "Trả trước";
 // Số tháng trả trước: 6 và 12 là phổ biến nên đứng đầu danh sách.
 const PREPAID_MONTH_OPTIONS = [12, 6, 3, 18, 24] as const;
 const POPULAR_PREPAID_MONTHS: readonly number[] = [6, 12];
-const DEFAULT_PREPAID_MONTHS = "12";
 const AM_REQUIRED_MESSAGE = "Vui lòng chọn AM phát triển";
+const PAYMENT_METHOD_REQUIRED_MESSAGE = "Vui lòng chọn hình thức thanh toán";
 const PREPAID_REQUIRED_MESSAGE =
   "Hình thức Trả trước phải chọn số tháng trả trước: 3, 6, 12, 18 hoặc 24 tháng";
 
@@ -229,8 +229,8 @@ const EMPTY_FORM: OrderFormState = {
   channel: CHANNEL_OPTIONS[0],
   leadId: "",
   amStaff: "",
-  paymentMethod: PAYMENT_METHODS[0],
-  prepaidMonths: DEFAULT_PREPAID_MONTHS,
+  paymentMethod: "",
+  prepaidMonths: "",
   customerId: "",
   contractNumber: "",
   contractCode: "",
@@ -494,8 +494,9 @@ export default function ContractsPage() {
     });
   }
 
-  function handleSelectCustomer(customerId: string) {
-    setForm({ ...form, customerId });
+  function handleSelectCustomer(customerId: string, customerOverride?: CustomerRecord) {
+    const customer = customerOverride || customers.find((c) => c.id === customerId);
+    setForm({ ...form, customerId, contractCode: customer?.contractCode || "" });
     setCustomerQuery("");
     setCustomerPickerOpen(false);
     setFormError(null);
@@ -546,10 +547,11 @@ export default function ContractsPage() {
         identityExpiry: values.identityExpiry || undefined,
         dateOfBirth: values.dateOfBirth || undefined,
         paymentCode: values.paymentCode || undefined,
+        contractCode: values.contractCode || undefined,
       });
 
       setCustomers((prev) => [created, ...prev]);
-      handleSelectCustomer(created.id);
+      handleSelectCustomer(created.id, created);
       setShowQuickCreateCustomer(false);
     } catch (err) {
       setQuickCreateError(err instanceof Error ? err.message : "Không thể tạo khách hàng. Vui lòng thử lại.");
@@ -660,7 +662,7 @@ export default function ContractsPage() {
       channel: order.channel,
       leadId: order.leadId || "",
       amStaff: order.amStaff || "",
-      paymentMethod: order.paymentMethod || PAYMENT_METHODS[0],
+      paymentMethod: order.paymentMethod || "",
       prepaidMonths: order.prepaidMonths ? String(order.prepaidMonths) : "",
       customerId: order.customerId || "",
       contractNumber: order.contractNumber || "",
@@ -822,6 +824,11 @@ export default function ContractsPage() {
     const amStaffValue = (isAdmin ? form.amStaff : (user?.name ?? "")).trim();
     if (!amStaffValue) {
       setFormError(AM_REQUIRED_MESSAGE);
+      return;
+    }
+
+    if (!form.paymentMethod) {
+      setFormError(PAYMENT_METHOD_REQUIRED_MESSAGE);
       return;
     }
 
@@ -1500,33 +1507,17 @@ export default function ContractsPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Mã giao dịch <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    required
-                    disabled={Boolean(editingId)}
-                    value={form.transactionCode}
-                    onChange={(e) => setForm({ ...form, transactionCode: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none disabled:bg-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Mã hợp đồng
-                  </label>
-                  <input
-                    value={form.contractCode}
-                    onChange={(e) => setForm({ ...form, contractCode: e.target.value })}
-                    placeholder="Mã từ OneBSS (nếu có)"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    Để trống Số hợp đồng bên dưới + điền ô này thì hệ thống tự ghép Số hợp đồng.
-                  </p>
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Mã giao dịch <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  required
+                  disabled={Boolean(editingId)}
+                  value={form.transactionCode}
+                  onChange={(e) => setForm({ ...form, transactionCode: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none disabled:bg-slate-100"
+                />
               </div>
 
               <div className="rounded-xl border border-slate-200 p-3">
@@ -1974,21 +1965,22 @@ export default function ContractsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Hình thức thanh toán
+                    Hình thức thanh toán <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    required
                     value={form.paymentMethod}
                     onChange={(e) => {
                       const method = e.target.value;
                       setForm({
                         ...form,
                         paymentMethod: method,
-                        prepaidMonths:
-                          method === PREPAID_METHOD ? form.prepaidMonths || DEFAULT_PREPAID_MONTHS : "",
+                        prepaidMonths: method === PREPAID_METHOD ? form.prepaidMonths : "",
                       });
                     }}
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
                   >
+                    <option value="">— Chọn hình thức thanh toán —</option>
                     {PAYMENT_METHODS.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -2007,7 +1999,7 @@ export default function ContractsPage() {
                         onChange={(e) => setForm({ ...form, prepaidMonths: e.target.value })}
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
                       >
-                        {!prepaidRequired && <option value="">— Chưa chọn —</option>}
+                        <option value="">— Chưa chọn —</option>
                         {PREPAID_MONTH_OPTIONS.map((m) => (
                           <option key={m} value={String(m)}>
                             {m} tháng{POPULAR_PREPAID_MONTHS.includes(m) ? " (phổ biến)" : ""}
@@ -2103,7 +2095,7 @@ export default function ContractsPage() {
                     onChange={(e) => setForm({ ...form, termMonths: e.target.value })}
                     placeholder={
                       isPrepaid
-                        ? "Để trống: mặc định 12 tháng"
+                        ? "VD: 12"
                         : "Để trống: không có thời hạn cố định (vd VNPT Invoice)"
                     }
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
