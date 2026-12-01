@@ -206,6 +206,13 @@ export async function fetchPaymentRequestPreviewPdf(contractId: string, docNumbe
   return fetchPaymentRequestBlob(`/contracts/${contractId}/payment-request/preview-file${query}`);
 }
 
+/** Tải file Word nháp (chưa cấp số, số hiển thị chỉ là số dự kiến). */
+export async function fetchPaymentRequestPreviewDocx(contractId: string, docNumber?: string): Promise<Blob> {
+  const params = new URLSearchParams({ format: "docx" });
+  if (docNumber?.trim()) params.set("docNumber", docNumber.trim());
+  return fetchPaymentRequestBlob(`/contracts/${contractId}/payment-request/preview-file?${params.toString()}`);
+}
+
 async function fetchPaymentRequestBlob(path: string): Promise<Blob> {
   const token = getToken();
   let res: Response;

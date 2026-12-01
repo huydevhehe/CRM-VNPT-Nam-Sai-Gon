@@ -515,6 +515,38 @@ export async function fetchQuotePreviewPdf(
   return res.blob();
 }
 
+/** Tải file Word nháp của báo giá, KHÔNG cấp số (số hiển thị chỉ là số dự kiến). */
+export async function fetchQuotePreviewDocx(
+  customerId: string,
+  input: QuoteInput,
+  docNumber?: string
+): Promise<Blob> {
+  const params = new URLSearchParams({ format: "docx" });
+  if (docNumber?.trim()) params.set("docNumber", docNumber.trim());
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(
+      `${API_BASE_URL}/customers/${encodeURIComponent(customerId)}/quote/preview-file?${params.toString()}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(input),
+      }
+    );
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Lỗi tải file (${res.status})`);
+  }
+  return res.blob();
+}
+
 /** Xác nhận lấy số báo giá (điểm duy nhất tiêu số). */
 export function confirmQuote(
   customerId: string,

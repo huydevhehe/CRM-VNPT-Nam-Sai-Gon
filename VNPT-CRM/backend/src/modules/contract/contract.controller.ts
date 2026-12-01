@@ -608,7 +608,8 @@ contractRouter.get("/:id/payment-request/preview", requireAuth, async (req: Requ
   }
 });
 
-// GET /api/contracts/:id/payment-request/preview-file[?docNumber=] — xem trước bản in (PDF), không cấp số.
+// GET /api/contracts/:id/payment-request/preview-file[?docNumber=&format=] — xem trước/tải nháp
+// (PDF hoặc Word), KHÔNG cấp số văn bản. Mặc định format=pdf (xem inline); format=docx tải file.
 contractRouter.get("/:id/payment-request/preview-file", requireAuth, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -616,8 +617,9 @@ contractRouter.get("/:id/payment-request/preview-file", requireAuth, async (req:
     const suggested = await paymentRequestService.suggestNextDocNumber(new Date().getFullYear());
     const docNumber = (req.query.docNumber ? String(req.query.docNumber).trim() : "") || suggested || "…";
     const eoNumber = req.query.eoNumber ? String(req.query.eoNumber).trim() : "";
+    const format = req.query.format === "docx" ? "docx" : "pdf";
     const data = await paymentRequestService.buildData(id, docNumber, new Date(), eoNumber);
-    await sendPaymentRequestFile(res, data, "pdf", "inline");
+    await sendPaymentRequestFile(res, data, format, format === "pdf" ? "inline" : "attachment");
   } catch (error: any) {
     sendPaymentRequestError(res, error);
   }
