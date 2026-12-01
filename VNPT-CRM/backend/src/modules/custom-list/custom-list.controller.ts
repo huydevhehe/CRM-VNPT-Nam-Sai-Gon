@@ -53,23 +53,34 @@ customListRouter.delete("/:id", requireAdmin, async (req: Request, res: Response
   }
 });
 
-// POST /api/custom-lists/:id/items — thêm giá trị vào danh mục. Body: { value, price? }
+// POST /api/custom-lists/:id/items — thêm giá trị vào danh mục.
+// Body: { value, price?, unit?, discountPercent?, vatPercent?, categoryNote? }
 customListRouter.post("/:id/items", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const data = await service.addItem(req.params.id, req.body?.value, req.body?.price);
+    const data = await service.addItem(req.params.id, req.body?.value, req.body?.price, {
+      unit: req.body?.unit,
+      discountPercent: req.body?.discountPercent,
+      vatPercent: req.body?.vatPercent,
+      categoryNote: req.body?.categoryNote,
+    });
     res.status(201).json({ success: true, data });
   } catch (error: any) {
     sendError(res, error);
   }
 });
 
-// PATCH /api/custom-lists/items/:itemId — sửa giá trị/giá hoặc ẩn/hiện. Body: { value?, active?, price? }
+// PATCH /api/custom-lists/items/:itemId — sửa giá trị/giá/đơn vị/chiết khấu/VAT/loại hình hoặc ẩn/hiện.
+// Body: { value?, active?, price?, unit?, discountPercent?, vatPercent?, categoryNote? }
 customListRouter.patch("/items/:itemId", requireAdmin, async (req: Request, res: Response) => {
   try {
     const data = await service.updateItem(req.params.itemId, {
       value: req.body?.value,
       active: req.body?.active,
       price: req.body?.price,
+      unit: req.body?.unit,
+      discountPercent: req.body?.discountPercent,
+      vatPercent: req.body?.vatPercent,
+      categoryNote: req.body?.categoryNote,
     });
     res.json({ success: true, data });
   } catch (error: any) {

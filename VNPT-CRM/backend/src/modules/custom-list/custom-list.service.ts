@@ -17,6 +17,14 @@ export interface CustomListItemDto {
   sortOrder: number;
   /** Đơn giá (chưa VAT) — chỉ dùng cho danh mục kiểu bảng giá (vd Gói dịch vụ), null nếu không áp dụng. */
   price: number | null;
+  /** Đơn vị tính (vd "gói/tháng", "cái", "lần"), null nếu không áp dụng. */
+  unit: string | null;
+  /** Chiết khấu (%), null nếu không áp dụng. */
+  discountPercent: number | null;
+  /** Thuế VAT (%), null nếu không áp dụng. */
+  vatPercent: number | null;
+  /** Loại hình/đối tượng áp dụng — ghi chú tự do, null nếu không áp dụng. */
+  categoryNote: string | null;
 }
 
 export interface CustomListDto {
@@ -37,6 +45,10 @@ interface CustomListItemRow {
   active: boolean;
   sort_order: number;
   price: number | string | null;
+  unit: string | null;
+  discount_percent: number | string | null;
+  vat_percent: number | string | null;
+  category_note: string | null;
 }
 
 function normalizeName(value: unknown, label: string): string {
@@ -62,6 +74,14 @@ function toItemDto(row: CustomListItemRow): CustomListItemDto {
     active: row.active,
     sortOrder: Number(row.sort_order),
     price: row.price === null || row.price === undefined ? null : Number(row.price),
+    unit: row.unit ?? null,
+    discountPercent:
+      row.discount_percent === null || row.discount_percent === undefined
+        ? null
+        : Number(row.discount_percent),
+    vatPercent:
+      row.vat_percent === null || row.vat_percent === undefined ? null : Number(row.vat_percent),
+    categoryNote: row.category_note ?? null,
   };
 }
 
@@ -74,6 +94,39 @@ function normalizePrice(value: unknown): number | null {
     throw new CustomListError("Đơn giá phải là số không âm", 400);
   }
   return num;
+}
+
+function normalizePercent(value: unknown, label: string): number | null {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    throw new CustomListError(`${label} phải là số từ 0 đến 100`, 400);
+  }
+  return num;
+}
+
+function normalizeUnit(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const text = String(value).trim();
+  if (text.length > 50) {
+    throw new CustomListError("Đơn vị tính tối đa 50 ký tự", 400);
+  }
+  return text || null;
+}
+
+function normalizeCategoryNote(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const text = String(value).trim();
+  if (text.length > 200) {
+    throw new CustomListError("Loại hình/đối tượng tối đa 200 ký tự", 400);
+  }
+  return text || null;
 }
 
 export class CustomListService {
@@ -145,13 +198,22 @@ export class CustomListService {
     });
   }
 
-  async addItem(listId: string, value: unknown, price?: unknown): Promise<CustomListItemDto> {
+  async addItem(
+    listId: string,
+    value: unknown,
+    price?: unknown,
+    extra?: { unit?: unknown; discountPercent?: unknown; vatPercent?: unknown; categoryNote?: unknown }
+  ): Promise<CustomListItemDto> {
     const list = await this.getList(listId);
     if (!list) {
       throw new CustomListError("Không tìm thấy danh mục", 404);
     }
     const normalized = normalizeName(value, "Giá trị");
     const normalizedPrice = normalizePrice(price);
+    const unit = normalizeUnit(extra?.unit);
+    const discountPercent = normalizePercent(extra?.discountPercent, "Chiết khấu");
+    const vatPercent = normalizePercent(extra?.vatPercent, "VAT");
+    const categoryNote = normalizeCategoryNote(extra?.categoryNote);
     const max = await query<{ max: number | null }>(
       "SELECT MAX(sort_order) AS max FROM custom_list_items WHERE list_id = ?",
       [listId]
@@ -160,8 +222,21 @@ export class CustomListService {
     const id = `CLITEM-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     try {
       await run(
-        "INSERT INTO custom_list_items (id, list_id, value, active, sort_order, created_at, price) VALUES (?, ?, ?, TRUE, ?, ?, ?)",
-        [id, listId, normalized, sortOrder, new Date().toISOString(), normalizedPrice]
+        `INSERT INTO custom_list_items
+          (id, list_id, value, active, sort_order, created_at, price, unit, discount_percent, vat_percent, category_note)
+         VALUES (?, ?, ?, TRUE, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          listId,
+          normalized,
+          sortOrder,
+          new Date().toISOString(),
+          normalizedPrice,
+          unit,
+          discountPercent,
+          vatPercent,
+          categoryNote,
+        ]
       );
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -175,7 +250,15 @@ export class CustomListService {
 
   async updateItem(
     itemId: string,
-    input: { value?: unknown; active?: unknown; price?: unknown }
+    input: {
+      value?: unknown;
+      active?: unknown;
+      price?: unknown;
+      unit?: unknown;
+      discountPercent?: unknown;
+      vatPercent?: unknown;
+      categoryNote?: unknown;
+    }
   ): Promise<CustomListItemDto> {
     const rows = await query<CustomListItemRow>("SELECT * FROM custom_list_items WHERE id = ?", [itemId]);
     if (!rows.length) {
@@ -197,6 +280,22 @@ export class CustomListService {
     if (input.price !== undefined) {
       sets.push("price = ?");
       params.push(normalizePrice(input.price));
+    }
+    if (input.unit !== undefined) {
+      sets.push("unit = ?");
+      params.push(normalizeUnit(input.unit));
+    }
+    if (input.discountPercent !== undefined) {
+      sets.push("discount_percent = ?");
+      params.push(normalizePercent(input.discountPercent, "Chiết khấu"));
+    }
+    if (input.vatPercent !== undefined) {
+      sets.push("vat_percent = ?");
+      params.push(normalizePercent(input.vatPercent, "VAT"));
+    }
+    if (input.categoryNote !== undefined) {
+      sets.push("category_note = ?");
+      params.push(normalizeCategoryNote(input.categoryNote));
     }
     if (!sets.length) {
       throw new CustomListError("Không có thông tin cần cập nhật", 400);

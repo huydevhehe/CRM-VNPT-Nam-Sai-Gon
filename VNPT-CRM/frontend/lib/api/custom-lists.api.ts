@@ -8,6 +8,21 @@ export interface CustomListItem {
   sortOrder: number;
   /** Đơn giá (chưa VAT) — chỉ dùng cho danh mục kiểu bảng giá (vd Gói dịch vụ), null nếu không áp dụng. */
   price: number | null;
+  /** Đơn vị tính (vd "gói/tháng", "cái", "lần"), null nếu không áp dụng. */
+  unit: string | null;
+  /** Chiết khấu (%), null nếu không áp dụng. */
+  discountPercent: number | null;
+  /** Thuế VAT (%), null nếu không áp dụng. */
+  vatPercent: number | null;
+  /** Loại hình/đối tượng áp dụng — ghi chú tự do, null nếu không áp dụng. */
+  categoryNote: string | null;
+}
+
+export interface CustomListItemExtraInput {
+  unit?: string | null;
+  discountPercent?: number | null;
+  vatPercent?: number | null;
+  categoryNote?: string | null;
 }
 
 export interface CustomList {
@@ -41,17 +56,18 @@ export async function deleteCustomList(id: string): Promise<void> {
 export function addCustomListItem(
   listId: string,
   value: string,
-  price?: number | null
+  price?: number | null,
+  extra?: CustomListItemExtraInput
 ): Promise<CustomListItem> {
   return apiFetch<CustomListItem>(`/custom-lists/${encodeURIComponent(listId)}/items`, {
     method: "POST",
-    body: JSON.stringify({ value, price }),
+    body: JSON.stringify({ value, price, ...extra }),
   });
 }
 
 export function updateCustomListItem(
   itemId: string,
-  input: { value?: string; active?: boolean; price?: number | null }
+  input: { value?: string; active?: boolean; price?: number | null } & CustomListItemExtraInput
 ): Promise<CustomListItem> {
   return apiFetch<CustomListItem>(`/custom-lists/items/${encodeURIComponent(itemId)}`, {
     method: "PATCH",

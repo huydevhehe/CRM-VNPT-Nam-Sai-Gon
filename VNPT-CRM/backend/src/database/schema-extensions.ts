@@ -352,6 +352,13 @@ export async function applySchemaExtensions(): Promise<void> {
   // Đơn giá (chưa VAT) — chỉ dùng cho danh mục kiểu bảng giá (vd Gói dịch vụ Internet/Fiber
   // dùng để chọn nhanh khi lập Báo giá), null với các danh mục khác (vd Kênh bán).
   await ensureColumn("custom_list_items", "price", "REAL");
+  // Bộ biến mô tả thêm cho 1 mục danh mục (feedback 30.11 — mục "Sản phẩm/Dịch vụ"
+  // theo sheet "Các biến ID"): dùng chung cho mọi danh mục, trường nào không áp
+  // dụng để trống. Chỉ hiển thị tham khảo/tự điền gợi ý, không bắt buộc.
+  await ensureColumn("custom_list_items", "unit", "TEXT");
+  await ensureColumn("custom_list_items", "discount_percent", "REAL");
+  await ensureColumn("custom_list_items", "vat_percent", "REAL");
+  await ensureColumn("custom_list_items", "category_note", "TEXT");
 
   // Sổ văn bản - Tờ trình: nội dung soạn ngoài CRM, hệ thống chỉ đăng ký/cấp số
   // thủ công (nhập tay) để tránh trùng số trong năm.

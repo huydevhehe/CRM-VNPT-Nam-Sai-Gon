@@ -97,6 +97,47 @@ test("addItem/updateItem: price tùy chọn — nhập số hợp lệ, chặn s
   assert.equal(cleared.price, null);
 });
 
+test("addItem/updateItem: unit/discountPercent/vatPercent/categoryNote tùy chọn, chặn % ngoài 0-100", async () => {
+  await resetTestData();
+  const list = await service.createList("Gói dịch vụ Internet/Fiber");
+
+  const full = await service.addItem(list.id, "Fiber Xtra 2", 500000, {
+    unit: "gói/tháng",
+    discountPercent: 10,
+    vatPercent: 8,
+    categoryNote: "Hộ gia đình",
+  });
+  assert.equal(full.unit, "gói/tháng");
+  assert.equal(full.discountPercent, 10);
+  assert.equal(full.vatPercent, 8);
+  assert.equal(full.categoryNote, "Hộ gia đình");
+
+  const bare = await service.addItem(list.id, "Fiber Xtra 3");
+  assert.equal(bare.unit, null);
+  assert.equal(bare.discountPercent, null);
+  assert.equal(bare.vatPercent, null);
+  assert.equal(bare.categoryNote, null);
+
+  await assert.rejects(
+    () => service.addItem(list.id, "Fiber Xtra 4", 100000, { vatPercent: 150 }),
+    (err: unknown) => {
+      assert.ok(err instanceof CustomListError);
+      assert.equal((err as CustomListError).status, 400);
+      return true;
+    }
+  );
+
+  const updated = await service.updateItem(bare.id, { unit: "cái", discountPercent: 5, vatPercent: 10 });
+  assert.equal(updated.unit, "cái");
+  assert.equal(updated.discountPercent, 5);
+  assert.equal(updated.vatPercent, 10);
+
+  const cleared = await service.updateItem(updated.id, { unit: null, discountPercent: null });
+  assert.equal(cleared.unit, null);
+  assert.equal(cleared.discountPercent, null);
+  assert.equal(cleared.vatPercent, 10);
+});
+
 test("updateItem sửa giá trị hoặc ẩn/hiện", async () => {
   await resetTestData();
   const list = await service.createList("Kênh bán");

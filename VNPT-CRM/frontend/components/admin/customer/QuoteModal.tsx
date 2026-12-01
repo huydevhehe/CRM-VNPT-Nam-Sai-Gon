@@ -180,7 +180,7 @@ export default function QuoteModal({ customerId, customerName, onClose }: Readon
     items[lineIdx] = {
       ...items[lineIdx],
       packageName: item.value,
-      unit: items[lineIdx].unit.trim() || "Gói/tháng",
+      unit: item.unit || items[lineIdx].unit.trim() || "Gói/tháng",
       unitPrice: item.price,
     };
     const next: QuoteInput = {

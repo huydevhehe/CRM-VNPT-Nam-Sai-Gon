@@ -304,6 +304,8 @@ export default function ContractsPage() {
   const [deleteBlockedReason, setDeleteBlockedReason] = useState<string | null>(null);
   const [installFeeOptions, setInstallFeeOptions] = useState<CustomListItem[]>([]);
   const [serviceCatalog, setServiceCatalog] = useState<CustomList[]>([]);
+  /** Thông tin tham khảo (đơn vị tính/chiết khấu/VAT/loại hình) của mục danh mục vừa chọn cho từng dòng — chỉ để hiển thị, không gửi lên API. */
+  const [catalogPickRef, setCatalogPickRef] = useState<Record<number, CustomListItem | null>>({});
   const [showInstallFeeMenu, setShowInstallFeeMenu] = useState(false);
   const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
   const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
@@ -1780,6 +1782,7 @@ export default function ContractsPage() {
                                   catalogItem.price !== null ? String(catalogItem.price) : item.unitPrice,
                               };
                               setForm({ ...form, items: next });
+                              setCatalogPickRef((prev) => ({ ...prev, [idx]: catalogItem }));
                             }}
                             className="mt-1 w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
                           >
@@ -1798,6 +1801,29 @@ export default function ContractsPage() {
                             ))}
                           </select>
                         )}
+                        {catalogPickRef[idx] &&
+                          (catalogPickRef[idx]!.unit ||
+                            catalogPickRef[idx]!.discountPercent !== null ||
+                            catalogPickRef[idx]!.vatPercent !== null ||
+                            catalogPickRef[idx]!.categoryNote) && (
+                            <p
+                              data-testid={`item-catalog-ref-${idx}`}
+                              className="mt-1 text-[10px] text-slate-400"
+                            >
+                              {[
+                                catalogPickRef[idx]!.unit,
+                                catalogPickRef[idx]!.discountPercent !== null
+                                  ? `CK ${catalogPickRef[idx]!.discountPercent}%`
+                                  : null,
+                                catalogPickRef[idx]!.vatPercent !== null
+                                  ? `VAT ${catalogPickRef[idx]!.vatPercent}%`
+                                  : null,
+                                catalogPickRef[idx]!.categoryNote,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
                       </div>
                       {item.lineType === "service" ? (
                         <>
