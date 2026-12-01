@@ -245,7 +245,7 @@ export default function CustomerForm({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl">
+      <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl my-auto">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-bold text-slate-900">
             {title || (mode === "create" ? "Thêm khách hàng" : "Sửa thông tin khách hàng")}
