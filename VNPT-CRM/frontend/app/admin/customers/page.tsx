@@ -326,6 +326,7 @@ export default function CustomersPage() {
         identityExpiry: values.identityExpiry || undefined,
         dateOfBirth: values.dateOfBirth || undefined,
         paymentCode: values.paymentCode || undefined,
+        contractCode: values.contractCode || undefined,
       });
 
       setData((prev) => [created, ...prev]);
@@ -381,6 +382,7 @@ export default function CustomersPage() {
         identityExpiry: values.identityExpiry || undefined,
         dateOfBirth: values.dateOfBirth || undefined,
         paymentCode: values.paymentCode || undefined,
+        contractCode: values.contractCode || undefined,
         ...channelPatch,
       });
 

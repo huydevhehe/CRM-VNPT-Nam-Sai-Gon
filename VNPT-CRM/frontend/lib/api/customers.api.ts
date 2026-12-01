@@ -54,6 +54,7 @@ interface CustomerApiRow {
   identity_expiry?: string | null;
   date_of_birth?: string | null;
   payment_code?: string | null;
+  contract_code?: string | null;
 }
 
 function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
@@ -106,6 +107,7 @@ function mapCustomerRow(row: CustomerApiRow): CustomerRecord {
     identityExpiry: row.identity_expiry || undefined,
     dateOfBirth: row.date_of_birth || undefined,
     paymentCode: row.payment_code || undefined,
+    contractCode: row.contract_code || undefined,
   };
 }
 
@@ -164,6 +166,8 @@ export interface CreateCustomerInput {
   dateOfBirth?: string;
   /** Mã thanh toán. */
   paymentCode?: string;
+  /** Mã hợp đồng gán từ OneBSS — mỗi khách 1 mã, dùng ghép Số hợp đồng ở Đơn hàng. */
+  contractCode?: string;
 }
 
 export type UpdateCustomerInput = Partial<CreateCustomerInput>;

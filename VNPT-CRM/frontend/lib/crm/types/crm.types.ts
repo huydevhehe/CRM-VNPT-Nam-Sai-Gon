@@ -70,6 +70,8 @@ export interface CustomerRecord {
   territoryId?: string;
   territoryName?: string;
   customerCode?: string;
+  /** Mã hợp đồng gán từ OneBSS — mỗi khách 1 mã, dùng ghép Số hợp đồng ở Đơn hàng. */
+  contractCode?: string;
   status?: string;
   teamId?: string;
   teamName?: string;

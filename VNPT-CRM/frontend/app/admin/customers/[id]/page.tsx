@@ -156,6 +156,7 @@ export default function CustomerDetailPage() {
         identityExpiry: values.identityExpiry || undefined,
         dateOfBirth: values.dateOfBirth || undefined,
         paymentCode: values.paymentCode || undefined,
+        contractCode: values.contractCode || undefined,
         ...channelPatch,
       });
       setCustomer(updated);
@@ -321,6 +322,7 @@ export default function CustomerDetailPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <InfoColumn title="Thông tin chung">
           <InfoItem label="Mã khách hàng" value={customer.customerCode} />
+          <InfoItem label="Mã hợp đồng" value={customer.contractCode} />
           <InfoItem label="MST / CCCD" value={customer.identityCode} />
           <InfoItem
             label="Loại giấy tờ"
