@@ -150,6 +150,27 @@ contractRouter.get("/templates", requireAuth, async (_req: Request, res: Respons
   }
 });
 
+// GET /api/contracts/templates/:key/download — tải file mẫu .docx hiện tại, để
+// Admin chỉnh sửa giữ đúng placeholder rồi upload lại (thay vì soạn file mới từ đầu).
+contractRouter.get("/templates/:key/download", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const info = await contractTemplateRegistry.get(req.params.key);
+    if (!info) {
+      res.status(404).json({ success: false, message: "Mẫu hợp đồng không tồn tại" });
+      return;
+    }
+    const filePath = contractTemplateRegistry.getFilePath(req.params.key);
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ success: false, message: "Chưa có file mẫu" });
+      return;
+    }
+    res.download(filePath, info.file);
+  } catch (error: any) {
+    const statusCode = typeof error.status === "number" ? error.status : 500;
+    res.status(statusCode).json({ success: false, message: error.message });
+  }
+});
+
 // PATCH /api/contracts/templates/:key — Admin đổi tên hiển thị của 1 mẫu hợp đồng.
 contractRouter.patch("/templates/:key", requireAuth, requireAdmin, async (req: Request, res: Response) => {
   try {
