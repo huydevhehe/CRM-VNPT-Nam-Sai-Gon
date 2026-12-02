@@ -11,6 +11,7 @@ import {
   ContractDeleteBlockedError,
 } from "./contract.service.js";
 import { ContractTemplateRegistryService } from "./contract-template-registry.service.js";
+import { EcontractExcelExportService, EcontractExcelExportError } from "./econtract-excel-export.service.js";
 import {
   ContractTemplateExportService,
   ContractTemplateExportError,
@@ -53,6 +54,7 @@ const contractService = new ContractService();
 const paymentRequestService = new PaymentRequestService();
 const contractImportService = new ContractImportService();
 const contractTemplateExportService = new ContractTemplateExportService();
+const econtractExcelExportService = new EcontractExcelExportService();
 const contractTemplateRegistry = new ContractTemplateRegistryService();
 const contractSignedFileService = new ContractSignedFileService();
 const contractPaymentFileService = new ContractPaymentFileService();
@@ -567,6 +569,31 @@ contractRouter.get("/:id/contract-export/file", requireAuth, async (req: Request
       return;
     }
     res.status(contractTemplateExportErrorStatus(error)).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/contracts/:id/econtract-excel — tải Excel hợp đồng theo đúng tên
+// biến hệ thống eContract của VNPT (feedback 02/12), để import thẳng lên
+// hệ thống hợp đồng điện tử VNPT thay vì gõ tay lại.
+contractRouter.get("/:id/econtract-excel", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await contractService.assertCanAccess(id, await resolveStaffScope(req));
+    const xlsx = await econtractExcelExportService.renderFile(id);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="eContract_${id}.xlsx"`);
+    res.send(xlsx);
+  } catch (error: any) {
+    const statusCode =
+      error instanceof EcontractExcelExportError
+        ? error.status
+        : error instanceof ContractForbiddenError
+          ? 403
+          : 500;
+    res.status(statusCode).json({ success: false, message: error.message });
   }
 });
 

@@ -301,6 +301,24 @@ export function getContractExportPreview(contractId: string): Promise<ContractEx
   return apiFetch<ContractExportPreviewDto>(`/contracts/${contractId}/contract-export/preview`);
 }
 
+/** Tải Excel hợp đồng theo đúng tên biến hệ thống eContract của VNPT, để import thẳng lên hệ thống đó. */
+export async function downloadEcontractExcel(contractId: string): Promise<Blob> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/contracts/${contractId}/econtract-excel`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Lỗi tải file (${res.status})`);
+  }
+  return res.blob();
+}
+
 export type ContractExportFormat = "docx" | "pdf";
 
 /** Tải file hợp đồng đã điền từ mẫu (DOCX hoặc PDF). Ném Error tiếng Việt khi server từ chối (vd 501 chưa có mẫu). */

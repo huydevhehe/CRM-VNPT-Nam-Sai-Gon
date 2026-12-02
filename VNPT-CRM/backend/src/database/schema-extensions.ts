@@ -204,6 +204,18 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("system_settings", "payment_bank_name", "TEXT DEFAULT 'TMCP Ngoại Thương Việt Nam – CN TP.HCM. (VietcomBank)'");
   await ensureColumn("system_settings", "payment_signer_name", "TEXT DEFAULT 'Lê Văn Thuần'");
 
+  // Thông tin pháp lý Bên B (VNPT) còn thiếu so với payment_* ở trên — dùng
+  // khi xuất Excel hợp đồng theo đúng tên biến hệ thống eContract của VNPT
+  // (feedback 02/12: đồng bộ biến để Khoa import thẳng, không gõ tay lại).
+  // Admin tự nhập 1 lần qua Cài đặt hệ thống; để trống nếu chưa có.
+  await ensureColumn("system_settings", "econtract_tax_code", "TEXT");
+  await ensureColumn("system_settings", "econtract_address", "TEXT");
+  await ensureColumn("system_settings", "econtract_business_reg_no", "TEXT");
+  await ensureColumn("system_settings", "econtract_business_reg_issue_place", "TEXT");
+  await ensureColumn("system_settings", "econtract_business_reg_issue_date", "TEXT");
+  await ensureColumn("system_settings", "econtract_signer_title", "TEXT");
+  await ensureColumn("system_settings", "econtract_phone", "TEXT");
+
   await ensureColumn("system_settings", "smtp_mode", "TEXT DEFAULT 'domain'");
   await ensureColumn("system_settings", "smtp_from_name", "TEXT DEFAULT 'VNPT Nam Sài Gòn'");
   await ensureColumn("system_settings", "smtp_from_email", "TEXT DEFAULT ''");

@@ -27,6 +27,13 @@ interface SettingsRow {
   payment_account_no?: string | null;
   payment_bank_name?: string | null;
   payment_signer_name?: string | null;
+  econtract_tax_code?: string | null;
+  econtract_address?: string | null;
+  econtract_business_reg_no?: string | null;
+  econtract_business_reg_issue_place?: string | null;
+  econtract_business_reg_issue_date?: string | null;
+  econtract_signer_title?: string | null;
+  econtract_phone?: string | null;
 }
 
 export interface EffectiveSmtpConfig {
@@ -50,6 +57,19 @@ export interface PaymentSettingsConfig {
   paymentSignerName: string;
 }
 
+/** Thông tin pháp lý Bên B (VNPT) — dùng khi xuất Excel hợp đồng theo đúng
+ * biến hệ thống eContract của VNPT. Field nào Admin chưa nhập thì để trống,
+ * KHÔNG tự bịa. */
+export interface EcontractPartyBConfig {
+  taxCode: string;
+  address: string;
+  businessRegNo: string;
+  businessRegIssuePlace: string;
+  businessRegIssueDate: string;
+  signerTitle: string;
+  phone: string;
+}
+
 export interface SettingsView {
   smtpMode: SmtpMode;
   smtpHost: string;
@@ -64,6 +84,13 @@ export interface SettingsView {
   paymentAccountNo: string;
   paymentBankName: string;
   paymentSignerName: string;
+  econtractTaxCode: string;
+  econtractAddress: string;
+  econtractBusinessRegNo: string;
+  econtractBusinessRegIssuePlace: string;
+  econtractBusinessRegIssueDate: string;
+  econtractSignerTitle: string;
+  econtractPhone: string;
 }
 
 function isSmtpMode(value: unknown): value is SmtpMode {
@@ -106,6 +133,13 @@ async function getRow(): Promise<SettingsRow> {
     payment_account_no: DEFAULT_PAYMENT_ACCOUNT_NO,
     payment_bank_name: DEFAULT_PAYMENT_BANK_NAME,
     payment_signer_name: DEFAULT_PAYMENT_SIGNER_NAME,
+    econtract_tax_code: "",
+    econtract_address: "",
+    econtract_business_reg_no: "",
+    econtract_business_reg_issue_place: "",
+    econtract_business_reg_issue_date: "",
+    econtract_signer_title: "",
+    econtract_phone: "",
   };
 }
 
@@ -127,6 +161,13 @@ export const SettingsService = {
       paymentAccountNo: row.payment_account_no ?? DEFAULT_PAYMENT_ACCOUNT_NO,
       paymentBankName: row.payment_bank_name ?? DEFAULT_PAYMENT_BANK_NAME,
       paymentSignerName: row.payment_signer_name ?? DEFAULT_PAYMENT_SIGNER_NAME,
+      econtractTaxCode: row.econtract_tax_code ?? "",
+      econtractAddress: row.econtract_address ?? "",
+      econtractBusinessRegNo: row.econtract_business_reg_no ?? "",
+      econtractBusinessRegIssuePlace: row.econtract_business_reg_issue_place ?? "",
+      econtractBusinessRegIssueDate: row.econtract_business_reg_issue_date ?? "",
+      econtractSignerTitle: row.econtract_signer_title ?? "",
+      econtractPhone: row.econtract_phone ?? "",
     };
   },
 
@@ -146,6 +187,13 @@ export const SettingsService = {
     paymentAccountNo?: string;
     paymentBankName?: string;
     paymentSignerName?: string;
+    econtractTaxCode?: string;
+    econtractAddress?: string;
+    econtractBusinessRegNo?: string;
+    econtractBusinessRegIssuePlace?: string;
+    econtractBusinessRegIssueDate?: string;
+    econtractSignerTitle?: string;
+    econtractPhone?: string;
   }): Promise<SettingsView> {
     const row = await getRow();
 
@@ -167,6 +215,13 @@ export const SettingsService = {
       payment_account_no: input.paymentAccountNo !== undefined ? input.paymentAccountNo : (row.payment_account_no ?? DEFAULT_PAYMENT_ACCOUNT_NO),
       payment_bank_name: input.paymentBankName !== undefined ? input.paymentBankName : (row.payment_bank_name ?? DEFAULT_PAYMENT_BANK_NAME),
       payment_signer_name: input.paymentSignerName !== undefined ? input.paymentSignerName : (row.payment_signer_name ?? DEFAULT_PAYMENT_SIGNER_NAME),
+      econtract_tax_code: input.econtractTaxCode !== undefined ? input.econtractTaxCode : (row.econtract_tax_code ?? ""),
+      econtract_address: input.econtractAddress !== undefined ? input.econtractAddress : (row.econtract_address ?? ""),
+      econtract_business_reg_no: input.econtractBusinessRegNo !== undefined ? input.econtractBusinessRegNo : (row.econtract_business_reg_no ?? ""),
+      econtract_business_reg_issue_place: input.econtractBusinessRegIssuePlace !== undefined ? input.econtractBusinessRegIssuePlace : (row.econtract_business_reg_issue_place ?? ""),
+      econtract_business_reg_issue_date: input.econtractBusinessRegIssueDate !== undefined ? input.econtractBusinessRegIssueDate : (row.econtract_business_reg_issue_date ?? ""),
+      econtract_signer_title: input.econtractSignerTitle !== undefined ? input.econtractSignerTitle : (row.econtract_signer_title ?? ""),
+      econtract_phone: input.econtractPhone !== undefined ? input.econtractPhone : (row.econtract_phone ?? ""),
     };
 
     await run(
@@ -174,7 +229,10 @@ export const SettingsService = {
         smtp_mode = ?, smtp_host = ?, smtp_port = ?, smtp_user = ?, smtp_pass = ?,
         smtp_from_name = ?, smtp_from_email = ?,
         zalo_oa_id = ?, zalo_oa_token = ?,
-        payment_beneficiary = ?, payment_account_no = ?, payment_bank_name = ?, payment_signer_name = ?
+        payment_beneficiary = ?, payment_account_no = ?, payment_bank_name = ?, payment_signer_name = ?,
+        econtract_tax_code = ?, econtract_address = ?, econtract_business_reg_no = ?,
+        econtract_business_reg_issue_place = ?, econtract_business_reg_issue_date = ?,
+        econtract_signer_title = ?, econtract_phone = ?
       WHERE id = ?`,
       [
         next.smtp_mode,
@@ -190,6 +248,13 @@ export const SettingsService = {
         next.payment_account_no,
         next.payment_bank_name,
         next.payment_signer_name,
+        next.econtract_tax_code,
+        next.econtract_address,
+        next.econtract_business_reg_no,
+        next.econtract_business_reg_issue_place,
+        next.econtract_business_reg_issue_date,
+        next.econtract_signer_title,
+        next.econtract_phone,
         SETTINGS_ID,
       ]
     );
@@ -204,6 +269,19 @@ export const SettingsService = {
       paymentAccountNo: row.payment_account_no ?? DEFAULT_PAYMENT_ACCOUNT_NO,
       paymentBankName: row.payment_bank_name ?? DEFAULT_PAYMENT_BANK_NAME,
       paymentSignerName: row.payment_signer_name ?? DEFAULT_PAYMENT_SIGNER_NAME,
+    };
+  },
+
+  async getEcontractPartyBConfig(): Promise<EcontractPartyBConfig> {
+    const row = await getRow();
+    return {
+      taxCode: row.econtract_tax_code ?? "",
+      address: row.econtract_address ?? "",
+      businessRegNo: row.econtract_business_reg_no ?? "",
+      businessRegIssuePlace: row.econtract_business_reg_issue_place ?? "",
+      businessRegIssueDate: row.econtract_business_reg_issue_date ?? "",
+      signerTitle: row.econtract_signer_title ?? "",
+      phone: row.econtract_phone ?? "",
     };
   },
 
