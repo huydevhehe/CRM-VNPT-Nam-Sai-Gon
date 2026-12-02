@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, FormEvent } from "react";
-import { Mail, MessageSquare, AlertTriangle, CheckCircle2, ShieldAlert, CreditCard, Send, FileText } from "lucide-react";
+import { Mail, MessageSquare, AlertTriangle, CheckCircle2, ShieldAlert, CreditCard, Send, FileText, FileSpreadsheet } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   getSystemSettings,
@@ -341,6 +341,13 @@ interface FormState {
   paymentAccountNo: string;
   paymentBankName: string;
   paymentSignerName: string;
+  econtractTaxCode: string;
+  econtractAddress: string;
+  econtractBusinessRegNo: string;
+  econtractBusinessRegIssuePlace: string;
+  econtractBusinessRegIssueDate: string;
+  econtractSignerTitle: string;
+  econtractPhone: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -358,6 +365,13 @@ const EMPTY_FORM: FormState = {
   paymentAccountNo: DEFAULT_PAYMENT_ACCOUNT_NO,
   paymentBankName: DEFAULT_PAYMENT_BANK_NAME,
   paymentSignerName: DEFAULT_PAYMENT_SIGNER_NAME,
+  econtractTaxCode: "",
+  econtractAddress: "",
+  econtractBusinessRegNo: "",
+  econtractBusinessRegIssuePlace: "",
+  econtractBusinessRegIssueDate: "",
+  econtractSignerTitle: "",
+  econtractPhone: "",
 };
 
 export default function SystemSettingsPage() {
@@ -411,6 +425,13 @@ export default function SystemSettingsPage() {
             paymentAccountNo: data.paymentAccountNo || DEFAULT_PAYMENT_ACCOUNT_NO,
             paymentBankName: data.paymentBankName || DEFAULT_PAYMENT_BANK_NAME,
             paymentSignerName: data.paymentSignerName || DEFAULT_PAYMENT_SIGNER_NAME,
+            econtractTaxCode: data.econtractTaxCode || "",
+            econtractAddress: data.econtractAddress || "",
+            econtractBusinessRegNo: data.econtractBusinessRegNo || "",
+            econtractBusinessRegIssuePlace: data.econtractBusinessRegIssuePlace || "",
+            econtractBusinessRegIssueDate: data.econtractBusinessRegIssueDate || "",
+            econtractSignerTitle: data.econtractSignerTitle || "",
+            econtractPhone: data.econtractPhone || "",
           });
         }
       } catch (err) {
@@ -456,6 +477,13 @@ export default function SystemSettingsPage() {
         paymentAccountNo: form.paymentAccountNo,
         paymentBankName: form.paymentBankName,
         paymentSignerName: form.paymentSignerName,
+        econtractTaxCode: form.econtractTaxCode,
+        econtractAddress: form.econtractAddress,
+        econtractBusinessRegNo: form.econtractBusinessRegNo,
+        econtractBusinessRegIssuePlace: form.econtractBusinessRegIssuePlace,
+        econtractBusinessRegIssueDate: form.econtractBusinessRegIssueDate,
+        econtractSignerTitle: form.econtractSignerTitle,
+        econtractPhone: form.econtractPhone,
       });
       setSettings(updated);
       setForm((prev) => ({ ...prev, smtpPass: "", zaloOaToken: "" }));
@@ -871,6 +899,93 @@ export default function SystemSettingsPage() {
           </div>
           <p className="mt-3 text-xs text-slate-400">
             Thông tin này được tự động điền vào văn bản Đề nghị thanh toán khi xuất file Word.
+          </p>
+        </div>
+
+        {/* Bên B dùng khi xuất Excel eContract (VNPT) */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="mb-4 flex items-center gap-2">
+            <FileSpreadsheet className="h-4.5 w-4.5 text-vnpt" />
+            <h2 className="text-sm font-bold text-slate-900">
+              Thông tin Bên B (VNPT) cho Excel eContract
+            </h2>
+          </div>
+          <p className="mb-3 text-xs text-slate-500">
+            Dùng khi xuất file Excel hợp đồng theo đúng tên biến hệ thống eContract của VNPT (nút
+            &quot;Excel eContract&quot; ở trang Hợp đồng), để import thẳng lên hệ thống đó. Field nào
+            để trống thì khi xuất ra cũng để trống, không tự điền giá trị khác.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Mã số thuế</label>
+              <input
+                value={form.econtractTaxCode}
+                onChange={(e) => setForm({ ...form, econtractTaxCode: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Địa chỉ</label>
+              <input
+                value={form.econtractAddress}
+                onChange={(e) => setForm({ ...form, econtractAddress: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Số giấy CN ĐKDN
+              </label>
+              <input
+                value={form.econtractBusinessRegNo}
+                onChange={(e) => setForm({ ...form, econtractBusinessRegNo: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Nơi cấp giấy CN ĐKDN
+              </label>
+              <input
+                value={form.econtractBusinessRegIssuePlace}
+                onChange={(e) => setForm({ ...form, econtractBusinessRegIssuePlace: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Ngày cấp giấy CN ĐKDN
+              </label>
+              <input
+                value={form.econtractBusinessRegIssueDate}
+                onChange={(e) => setForm({ ...form, econtractBusinessRegIssueDate: e.target.value })}
+                placeholder="VD: 19/10/2020"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Chức vụ người đại diện
+              </label>
+              <input
+                value={form.econtractSignerTitle}
+                onChange={(e) => setForm({ ...form, econtractSignerTitle: e.target.value })}
+                placeholder="VD: Phó Giám đốc"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Số điện thoại</label>
+              <input
+                value={form.econtractPhone}
+                onChange={(e) => setForm({ ...form, econtractPhone: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
+              />
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-slate-400">
+            Tên doanh nghiệp, người đại diện, số tài khoản, ngân hàng dùng chung với mục &quot;Thông
+            tin trên đề nghị thanh toán&quot; ở trên — không phải nhập lại.
           </p>
         </div>
 

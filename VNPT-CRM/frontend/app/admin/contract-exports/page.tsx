@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, Eye, FileText, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Eye, FileSpreadsheet, FileText, RefreshCw, Trash2 } from "lucide-react";
 import DataTable, { Column } from "@/components/admin/shared/DataTable";
 import ConfirmDeleteDialog from "@/components/admin/shared/ConfirmDeleteDialog";
 import ContractExportPreviewModal from "@/components/admin/contract/ContractExportPreviewModal";
 import {
   deleteContract,
   downloadContractExportFile,
+  downloadEcontractExcel,
   fetchContractSignedFileBlob,
   getContracts,
   getContractTemplates,
@@ -66,6 +67,26 @@ export default function ContractExportsPage() {
       const a = document.createElement("a");
       a.href = url;
       a.download = `Hop-dong_${transactionCode}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "Không thể tải file");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function handleDownloadEcontractExcel(contractId: string, transactionCode: string) {
+    setDownloadingId(contractId);
+    setDownloadError(null);
+    try {
+      const blob = await downloadEcontractExcel(contractId);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `eContract_${transactionCode}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -175,6 +196,16 @@ export default function ContractExportsPage() {
           >
             <FileText className="h-3.5 w-3.5" />
             <span>PDF</span>
+          </button>
+          <button
+            type="button"
+            disabled={downloadingId !== null}
+            onClick={() => handleDownloadEcontractExcel(item.id, item.transactionCode)}
+            className="flex h-7 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+            title="Tải Excel theo biến hệ thống eContract VNPT, để import thẳng lên hệ thống đó"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>Excel eContract</span>
           </button>
           {isAdmin && (
             <button

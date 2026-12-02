@@ -127,6 +127,13 @@ settingsRouter.put("/", requireAuth, async (req: Request, res: Response) => {
       paymentAccountNo,
       paymentBankName,
       paymentSignerName,
+      econtractTaxCode,
+      econtractAddress,
+      econtractBusinessRegNo,
+      econtractBusinessRegIssuePlace,
+      econtractBusinessRegIssueDate,
+      econtractSignerTitle,
+      econtractPhone,
     } = req.body;
     const view = await SettingsService.update({
       smtpMode,
@@ -142,6 +149,13 @@ settingsRouter.put("/", requireAuth, async (req: Request, res: Response) => {
       paymentAccountNo,
       paymentBankName,
       paymentSignerName,
+      econtractTaxCode,
+      econtractAddress,
+      econtractBusinessRegNo,
+      econtractBusinessRegIssuePlace,
+      econtractBusinessRegIssueDate,
+      econtractSignerTitle,
+      econtractPhone,
     });
     res.json({ success: true, data: view });
   } catch (error: any) {

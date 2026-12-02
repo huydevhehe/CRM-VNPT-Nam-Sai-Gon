@@ -17,6 +17,13 @@ export interface SystemSettings {
   paymentAccountNo?: string;
   paymentBankName?: string;
   paymentSignerName?: string;
+  econtractTaxCode?: string;
+  econtractAddress?: string;
+  econtractBusinessRegNo?: string;
+  econtractBusinessRegIssuePlace?: string;
+  econtractBusinessRegIssueDate?: string;
+  econtractSignerTitle?: string;
+  econtractPhone?: string;
 }
 
 export interface UpdateSystemSettingsInput {
@@ -33,6 +40,13 @@ export interface UpdateSystemSettingsInput {
   paymentAccountNo?: string;
   paymentBankName?: string;
   paymentSignerName?: string;
+  econtractTaxCode?: string;
+  econtractAddress?: string;
+  econtractBusinessRegNo?: string;
+  econtractBusinessRegIssuePlace?: string;
+  econtractBusinessRegIssueDate?: string;
+  econtractSignerTitle?: string;
+  econtractPhone?: string;
 }
 
 export interface SmtpOverrideInput {
