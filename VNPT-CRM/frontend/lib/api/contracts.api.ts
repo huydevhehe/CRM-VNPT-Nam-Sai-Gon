@@ -261,6 +261,24 @@ export function renameContractTemplate(key: string, label: string): Promise<Cont
   });
 }
 
+/** Tải file mẫu .docx hiện tại của 1 mẫu hợp đồng, để chỉnh sửa giữ đúng placeholder rồi upload lại. */
+export async function downloadContractTemplate(key: string): Promise<Blob> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/contracts/templates/${key}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  } catch {
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || `Lỗi tải file mẫu (${res.status})`);
+  }
+  return res.blob();
+}
+
 /** Admin thay file mẫu .docx của 1 mẫu hợp đồng (kể cả mẫu "Chưa có mẫu"). */
 export function uploadContractTemplate(key: string, file: File): Promise<ContractTemplateOption> {
   const formData = new FormData();

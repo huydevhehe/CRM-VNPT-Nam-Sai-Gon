@@ -16,6 +16,7 @@ import {
   TemplateKey,
 } from "@/lib/api/settings.api";
 import {
+  downloadContractTemplate,
   getContractTemplates,
   renameContractTemplate,
   uploadContractTemplate,
@@ -163,6 +164,7 @@ function ContractTemplateSection() {
   const [loading, setLoading] = useState(true);
   const [labelDrafts, setLabelDrafts] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ key: string; text: string; isError: boolean } | null>(null);
 
   function reload() {
@@ -193,6 +195,24 @@ function ContractTemplateSection() {
       setMessage({ key, text: err instanceof Error ? err.message : "Đổi tên thất bại.", isError: true });
     } finally {
       setBusyKey(null);
+    }
+  }
+
+  async function handleDownload(key: string, fileName: string) {
+    setDownloadingKey(key);
+    setMessage(null);
+    try {
+      const blob = await downloadContractTemplate(key);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setMessage({ key, text: err instanceof Error ? err.message : "Tải file mẫu thất bại.", isError: true });
+    } finally {
+      setDownloadingKey(null);
     }
   }
 
@@ -250,20 +270,30 @@ function ContractTemplateSection() {
                     </span>
                   )}
                 </div>
-                <label className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-vnpt px-3.5 text-xs font-bold text-vnpt hover:bg-sky-50">
-                  {busyKey === tpl.key ? "Đang tải lên..." : "Thay file mẫu"}
-                  <input
-                    type="file"
-                    accept=".docx"
-                    className="hidden"
-                    disabled={busyKey !== null}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleUpload(tpl.key, file);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!tpl.available || downloadingKey !== null}
+                    onClick={() => handleDownload(tpl.key, tpl.file || `${tpl.key}.docx`)}
+                    className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {downloadingKey === tpl.key ? "Đang tải..." : "Tải file mẫu hiện tại"}
+                  </button>
+                  <label className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-vnpt px-3.5 text-xs font-bold text-vnpt hover:bg-sky-50">
+                    {busyKey === tpl.key ? "Đang tải lên..." : "Thay file mẫu"}
+                    <input
+                      type="file"
+                      accept=".docx"
+                      className="hidden"
+                      disabled={busyKey !== null}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUpload(tpl.key, file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
               {message?.key === tpl.key && (
                 <p className={`mt-1 text-xs ${message.isError ? "text-rose-600" : "text-emerald-600"}`}>
@@ -275,8 +305,10 @@ function ContractTemplateSection() {
         </div>
       )}
       <p className="mt-3 text-xs text-slate-400">
-        Đổi tên chỉ đổi tên hiển thị ở danh sách chọn mẫu khi tạo Đơn hàng. Thay file mẫu áp dụng ngay cho các mẫu
-        &quot;Chưa có mẫu&quot; lẫn mẫu đã có sẵn, kể cả Fiber (Mẫu 05), BHXH, Chữ ký số + BHXH.
+        Nên bấm <strong>Tải file mẫu hiện tại</strong> trước để xem đúng các biến đang dùng, chỉnh sửa trực tiếp
+        trên file đó rồi upload lại — không soạn file hoàn toàn mới. Đổi tên chỉ đổi tên hiển thị ở danh sách chọn
+        mẫu khi tạo Đơn hàng. Thay file mẫu áp dụng ngay cho các mẫu &quot;Chưa có mẫu&quot; lẫn mẫu đã có sẵn, kể cả
+        Fiber (Mẫu 05), BHXH, Chữ ký số + BHXH.
       </p>
     </div>
   );
