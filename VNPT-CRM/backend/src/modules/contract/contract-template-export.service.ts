@@ -237,6 +237,30 @@ export class ContractTemplateExportService {
       donViUyQuyenA: BLANK_MARK,
       tongGiaTriHopDong: money(total),
       tongGiaTriHopDongBangChu: numberToVietnameseWords(total),
+
+      // Bảng giá cước 1 dòng của mẫu Fiber (05)/BRCĐ (06) — các dòng dịch vụ
+      // (không tính thiết bị/phí lắp đặt) gộp lại vì mẫu chỉ có 1 dòng hiển thị.
+      // "diaChiLapDat" CRM chưa có chỗ lưu riêng — để trống có đánh dấu, không
+      // tự bịa. "thanhTienChuaVAT"/"thueVAT" cũng để trống: từ khi đơn giá chọn
+      // theo danh mục tự gồm VAT, hệ thống không còn lưu lại % VAT đã áp dụng
+      // cho từng dòng để tách riêng phần thuế một cách chính xác.
+      loaiHinhDichVu:
+        items
+          .filter((i) => i.lineType === "service")
+          .map((i) => [i.serviceName, i.packageName].filter(Boolean).join(" - "))
+          .filter(Boolean)
+          .join("; ") || BLANK_MARK,
+      diaChiLapDat: BLANK_MARK,
+      maThueBaoDichVu:
+        items
+          .filter((i) => i.lineType === "service")
+          .map((i) => i.subscriberCode)
+          .filter(Boolean)
+          .join("; ") || BLANK_MARK,
+      phiLapDat: money(items.filter((i) => i.lineType === "device").reduce((s, i) => s + i.amount, 0)),
+      thanhTienChuaVAT: BLANK_MARK,
+      thueVAT: BLANK_MARK,
+      tongCongDichVu: money(subtotal),
     };
 
     return { tpl, data, missingFields };

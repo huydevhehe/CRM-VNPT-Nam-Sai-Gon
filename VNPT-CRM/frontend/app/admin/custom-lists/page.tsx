@@ -14,15 +14,10 @@ import {
   type CustomList,
   type ImportCustomListResult,
 } from "@/lib/api/custom-lists.api";
+import { computeVatAmounts } from "@/lib/crm/pricing";
 
 /** Gợi ý nhanh cho ô "Loại hình/đối tượng" — vẫn gõ tay tự do được, không bắt buộc. */
 const CATEGORY_NOTE_SUGGESTIONS = ["Doanh nghiệp", "Cá nhân"];
-
-function computeVatAmounts(price: number | null, vatPercent: number | null) {
-  if (price === null || vatPercent === null) return null;
-  const taxAmount = Math.round((price * vatPercent) / 100);
-  return { taxAmount, priceWithVat: price + taxAmount };
-}
 
 /**
  * Danh mục đúng tên này còn được QuoteModal.tsx dùng riêng làm "chọn nhanh

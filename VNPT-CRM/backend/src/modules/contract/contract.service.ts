@@ -63,6 +63,7 @@ export interface ContractRow {
   channel_source_id?: string | null;
   channel_source_name?: string | null;
   contract_template?: string | null;
+  order_type?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -99,6 +100,8 @@ export interface ContractRecordDto {
   channelSourceName: string | null;
   /** Mẫu hợp đồng (T10, STT 11) — nullable cho đơn cũ, bắt buộc khi tạo mới. */
   contractTemplate: string | null;
+  /** "new" (Đăng ký mới) | "renewal" (Gia hạn) — feedback 03/12. */
+  orderType: "new" | "renewal";
   /**
    * "Đã hoàn thành" / "Chưa hoàn thành" — tự tính (không lưu DB) khi cả 3 điều
    * kiện đạt: Triển khai = "Hoàn tất", Thanh toán = "Đã thanh toán", Hợp đồng
@@ -151,6 +154,8 @@ export interface CreateContractInput {
   referredByCtvId?: string | null;
   /** Mẫu hợp đồng (T10, STT 11) — bắt buộc khi tạo mới. */
   contractTemplate?: string | null;
+  /** "new" (mặc định) | "renewal" — feedback 03/12. */
+  orderType?: "new" | "renewal";
   /**
    * T8 (STT 10) — nhiều dòng dịch vụ/thiết bị. Khi có, bỏ qua `subscriberCodes`
    * / `serviceGroup` / `serviceName` / `packageName` / `totalValue` (server tự
@@ -182,6 +187,8 @@ export interface UpdateContractInfoInput {
   referredByCtvId?: string | null;
   /** Mẫu hợp đồng (T10, STT 11) — đơn cũ thiếu mẫu vẫn sửa trường khác được. */
   contractTemplate?: string | null;
+  /** "new" | "renewal" — feedback 03/12. */
+  orderType?: "new" | "renewal";
   items?: ContractItemInput[];
 }
 
@@ -278,6 +285,7 @@ function toContractRecord(row: ContractRow): ContractRecordDto {
     channelSourceId: row.channel_source_id ?? null,
     channelSourceName: row.channel_source_name ?? null,
     contractTemplate: row.contract_template ?? null,
+    orderType: row.order_type === "renewal" ? "renewal" : "new",
   };
 }
 
@@ -528,7 +536,10 @@ export class ContractService {
     // vụ + mảng mã thuê bao) thành các dòng tương đương, vẫn ghi cột tóm tắt
     // như cũ để tương thích báo cáo/đề nghị thanh toán đang đọc trực tiếp.
     const normalizedItems = hasItems
-      ? normalizeContractItems(data.items as ContractItemInput[])
+      ? normalizeContractItems(data.items as ContractItemInput[], {
+          contractPaymentMethod: paymentMethod,
+          requireTermMonths: true,
+        })
       : expandLegacyItems({
           subscriberCodes: data.subscriberCodes as string[],
           totalValue: data.totalValue as number,
@@ -565,8 +576,8 @@ export class ContractService {
         lead_id, territory_id, referred_by_ctv_id,
         am_staff, service_group, service_name, package_name, payment_method,
         customer_id, tax_code, contract_number, contract_code, signed_date, collected_amount, term_months,
-        prepaid_months, channel_source_id, contract_template
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        prepaid_months, channel_source_id, contract_template, order_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         data.transactionCode,
@@ -596,6 +607,7 @@ export class ContractService {
         prepaidMonths,
         channelSourceId,
         contractTemplate,
+        data.orderType === "renewal" ? "renewal" : "new",
       ]
     );
 
@@ -875,6 +887,9 @@ export class ContractService {
       nextContractTemplate = value || null;
     }
 
+    const nextOrderType =
+      patch.orderType !== undefined ? (patch.orderType === "renewal" ? "renewal" : "new") : current.order_type;
+
     // Kênh + chi tiết kênh: chỉ chạy lại validate khi thực sự đụng tới kênh/CTV/nguồn
     // (giữ "—" cho dữ liệu cũ chưa có chi tiết khi chỉ sửa trường khác).
     const channelTouched =
@@ -929,7 +944,10 @@ export class ContractService {
     let itemsLegacyFlag = false;
 
     if (itemsTouched) {
-      const normalized = normalizeContractItems(patch.items as ContractItemInput[]);
+      const normalized = normalizeContractItems(patch.items as ContractItemInput[], {
+        contractPaymentMethod: nextPaymentMethod,
+        requireTermMonths: true,
+      });
       finalTotalValue = sumAmount(normalized);
       finalSubscriberCodesJson = JSON.stringify(
         normalized.filter((i) => i.subscriberCode).map((i) => i.subscriberCode)
@@ -1009,6 +1027,7 @@ export class ContractService {
         term_months = ?,
         prepaid_months = ?,
         contract_template = ?,
+        order_type = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?`,
       [
@@ -1031,6 +1050,7 @@ export class ContractService {
         nextTermMonths,
         nextPrepaidMonths,
         nextContractTemplate,
+        nextOrderType,
         id,
       ]
     );

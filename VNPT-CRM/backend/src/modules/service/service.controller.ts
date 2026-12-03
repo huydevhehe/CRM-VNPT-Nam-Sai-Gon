@@ -82,6 +82,22 @@ serviceRouter.post("/import/commit", requireAuth, requireAdmin, async (req: Requ
   }
 });
 
+// GET /api/services/by-code/:code — tra cứu dịch vụ theo Mã thuê bao (dùng khi
+// tạo Đơn hàng "Gia hạn" để tự điền khách hàng). Đặt TRƯỚC "/:id" để không bị
+// route "/:id" nuốt mất.
+serviceRouter.get("/by-code/:code", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const found = await serviceService.findByCode(req.params.code);
+    if (!found) {
+      res.status(404).json({ success: false, message: "Không tìm thấy dịch vụ với Mã thuê bao này" });
+      return;
+    }
+    res.json({ success: true, data: found });
+  } catch (error: any) {
+    sendError(res, error);
+  }
+});
+
 // GET /api/services — AM chỉ thấy dịch vụ do mình phụ trách (bỏ qua ?staff=)
 serviceRouter.get("/", async (req: Request, res: Response) => {
   try {

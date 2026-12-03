@@ -8,6 +8,7 @@ import {
   normalizeContractItems,
   ITEMS_REQUIRED_MESSAGE,
   SUBSCRIBER_CODE_REQUIRED_MESSAGE,
+  TERM_MONTHS_REQUIRED_MESSAGE,
   subscriberCodeDuplicateMessage,
 } from "./contract-items.js";
 
@@ -57,8 +58,8 @@ test("normalizeContractItems rejects duplicate subscriberCode in the same order"
   assert.throws(
     () =>
       normalizeContractItems([
-        { lineType: "service", subscriberCode: "TB-01", unitPrice: 100000 },
-        { lineType: "service", subscriberCode: "tb-01", unitPrice: 200000 },
+        { lineType: "service", subscriberCode: "TB-01", unitPrice: 100000, termMonths: 12 },
+        { lineType: "service", subscriberCode: "tb-01", unitPrice: 200000, termMonths: 12 },
       ]),
     { message: subscriberCodeDuplicateMessage("tb-01") }
   );
@@ -70,6 +71,39 @@ test("normalizeContractItems: device lines don't need subscriberCode, amount = q
   ]);
   assert.equal(items[0].subscriberCode, null);
   assert.equal(items[0].amount, 324000);
+});
+
+test("normalizeContractItems requires Số tháng for service lines that aren't Trả trước/Hóa đơn điện tử (when requireTermMonths bật)", () => {
+  assert.throws(
+    () =>
+      normalizeContractItems(
+        [{ lineType: "service", subscriberCode: "TB-02", unitPrice: 100000 }],
+        { requireTermMonths: true }
+      ),
+    { message: TERM_MONTHS_REQUIRED_MESSAGE }
+  );
+});
+
+test("normalizeContractItems: Hóa đơn điện tử service line doesn't need Số tháng dù requireTermMonths bật", () => {
+  const items = normalizeContractItems(
+    [
+      {
+        lineType: "service",
+        subscriberCode: "TB-03",
+        unitPrice: 100000,
+        serviceName: "Hóa đơn điện tử",
+      },
+    ],
+    { requireTermMonths: true }
+  );
+  assert.equal(items[0].termMonths, null);
+});
+
+test("normalizeContractItems: không bật requireTermMonths (vd luồng import Excel) thì không bắt buộc Số tháng", () => {
+  const items = normalizeContractItems([
+    { lineType: "service", subscriberCode: "TB-04", unitPrice: 100000 },
+  ]);
+  assert.equal(items[0].termMonths, null);
 });
 
 // ---------------------------------------------------------------------------
@@ -88,8 +122,20 @@ test("create with 2 service lines + 1 device: total computed server-side, device
       amStaff: DEFAULT_AM,
       contractTemplate: "hoa_don_dien_tu",
       items: [
-        { lineType: "service", subscriberCode: "TB-T8-1", serviceName: "Internet Fiber", unitPrice: 500000 },
-        { lineType: "service", subscriberCode: "TB-T8-2", serviceName: "Chữ ký số", unitPrice: 300000 },
+        {
+          lineType: "service",
+          subscriberCode: "TB-T8-1",
+          serviceName: "Internet Fiber",
+          unitPrice: 500000,
+          termMonths: 12,
+        },
+        {
+          lineType: "service",
+          subscriberCode: "TB-T8-2",
+          serviceName: "Chữ ký số",
+          unitPrice: 300000,
+          termMonths: 12,
+        },
         { lineType: "device", serviceName: "TOKEN", unitPrice: 162000, quantity: 1 },
       ],
     },
@@ -118,7 +164,7 @@ test("create rejects a service line with a totalValue client sends ignored (reco
       amStaff: DEFAULT_AM,
       contractTemplate: "hoa_don_dien_tu",
       totalValue: 999999999, // bị bỏ qua vì có items
-      items: [{ lineType: "service", subscriberCode: "TB-T8-3", unitPrice: 123000 }],
+      items: [{ lineType: "service", subscriberCode: "TB-T8-3", unitPrice: 123000, termMonths: 12 }],
     },
     ADMIN_ACTOR
   );
@@ -138,8 +184,8 @@ test("create rejects duplicate subscriberCode across items (400-style error)", a
         amStaff: DEFAULT_AM,
         contractTemplate: "hoa_don_dien_tu",
         items: [
-          { lineType: "service", subscriberCode: "DUP-1", unitPrice: 100000 },
-          { lineType: "service", subscriberCode: "DUP-1", unitPrice: 200000 },
+          { lineType: "service", subscriberCode: "DUP-1", unitPrice: 100000, termMonths: 12 },
+          { lineType: "service", subscriberCode: "DUP-1", unitPrice: 200000, termMonths: 12 },
         ],
       },
       ADMIN_ACTOR
@@ -168,6 +214,45 @@ test("create rejects a service line missing subscriberCode", async () => {
   );
 });
 
+test("create/updateInfo: orderType 'renewal' được lưu và trả về đúng, mặc định 'new' khi không gửi", async () => {
+  await resetTestData();
+  await insertCustomer("C-T8-ORD", "Khách Loại Đơn");
+
+  const createdDefault = await service.create(
+    {
+      transactionCode: "GD-T8-ORD-1",
+      channel: "Trực tiếp",
+      customerId: "C-T8-ORD",
+      amStaff: DEFAULT_AM,
+      contractTemplate: "hoa_don_dien_tu",
+      items: [{ lineType: "service", subscriberCode: "TB-T8-ORD-1", unitPrice: 100000, termMonths: 12 }],
+    },
+    ADMIN_ACTOR
+  );
+  assert.equal(createdDefault.orderType, "new");
+
+  const createdRenewal = await service.create(
+    {
+      transactionCode: "GD-T8-ORD-2",
+      channel: "Trực tiếp",
+      customerId: "C-T8-ORD",
+      amStaff: DEFAULT_AM,
+      contractTemplate: "hoa_don_dien_tu",
+      orderType: "renewal",
+      items: [{ lineType: "service", subscriberCode: "TB-T8-ORD-2", unitPrice: 100000, termMonths: 12 }],
+    } as any,
+    ADMIN_ACTOR
+  );
+  assert.equal(createdRenewal.orderType, "renewal");
+
+  const updated = await service.updateInfo(
+    createdDefault.id,
+    { orderType: "renewal" } as any,
+    ADMIN_ACTOR
+  );
+  assert.equal(updated.orderType, "renewal");
+});
+
 test("updateInfo: removing a line updates the corresponding generated service", async () => {
   await resetTestData();
   await insertCustomer("C-T8-5", "Khách Sửa Dòng");
@@ -180,8 +265,8 @@ test("updateInfo: removing a line updates the corresponding generated service", 
       amStaff: DEFAULT_AM,
       contractTemplate: "hoa_don_dien_tu",
       items: [
-        { lineType: "service", subscriberCode: "TB-T8-5A", unitPrice: 200000 },
-        { lineType: "service", subscriberCode: "TB-T8-5B", unitPrice: 300000 },
+        { lineType: "service", subscriberCode: "TB-T8-5A", unitPrice: 200000, termMonths: 12 },
+        { lineType: "service", subscriberCode: "TB-T8-5B", unitPrice: 300000, termMonths: 12 },
       ],
     },
     ADMIN_ACTOR
@@ -191,7 +276,7 @@ test("updateInfo: removing a line updates the corresponding generated service", 
   const updated = await service.updateInfo(
     order.id,
     {
-      items: [{ lineType: "service", subscriberCode: "TB-T8-5A", unitPrice: 200000 }],
+      items: [{ lineType: "service", subscriberCode: "TB-T8-5A", unitPrice: 200000, termMonths: 12 }],
     },
     ADMIN_ACTOR
   );
