@@ -125,6 +125,10 @@ export async function applySchemaExtensions(): Promise<void> {
   await ensureColumn("contracts", "signed_date", "TEXT");
   await ensureColumn("contracts", "collected_amount", "REAL DEFAULT 0");
   await ensureColumn("contracts", "term_months", "INTEGER");
+  // "Loại đơn": 'new' (Đăng ký mới) | 'renewal' (Gia hạn) — feedback 03/12: AM
+  // cần khai báo rõ đơn là gia hạn dịch vụ cũ để tra Mã thuê bao tự điền thông
+  // tin khách hàng, thay vì tạo nhầm 1 dịch vụ trùng mã dưới khách hàng khác.
+  await ensureColumn("contracts", "order_type", "TEXT DEFAULT 'new'");
 
   await ensureColumn("commissions", "contract_id", "TEXT");
   await ensureColumn("commissions", "ctv_id", "TEXT");

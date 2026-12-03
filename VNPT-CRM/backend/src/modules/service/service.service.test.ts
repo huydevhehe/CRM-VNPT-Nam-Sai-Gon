@@ -163,3 +163,30 @@ test("remove deletes service and refreshes customer summary", async () => {
   assert.equal(rows[0].services, null);
   assert.equal(rows[0].nearest_expiration, null);
 });
+
+test("findByCode: tìm đúng dịch vụ theo Mã thuê bao, dùng cho Đơn hàng Gia hạn", async () => {
+  const serviceService = new ServiceService();
+  const suffix = Date.now();
+  const customerId = await createTestCustomer(suffix);
+
+  await serviceService.create({
+    customerId,
+    serviceGroup: "BRCĐ",
+    serviceName: "Internet Fiber",
+    serviceCode: `TB-FIND-${suffix}`,
+    paymentType: "Trả trước",
+    startDate: "2026-01-01",
+    expirationDate: "2026-12-31",
+  });
+
+  const found = await serviceService.findByCode(`TB-FIND-${suffix}`);
+  assert.ok(found);
+  assert.equal(found!.customerId, customerId);
+  assert.equal(found!.serviceName, "Internet Fiber");
+});
+
+test("findByCode: trả về null khi không có dịch vụ nào dùng mã đó", async () => {
+  const serviceService = new ServiceService();
+  const found = await serviceService.findByCode(`TB-KHONG-TON-TAI-${Date.now()}`);
+  assert.equal(found, null);
+});

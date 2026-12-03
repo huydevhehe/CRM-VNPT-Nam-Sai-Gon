@@ -1,5 +1,6 @@
 import { query, run } from "../../database/db.js";
-import { PAYMENT_METHODS } from "../../constants/org.js";
+import { PAYMENT_METHODS, PREPAID_PAYMENT_METHOD } from "../../constants/org.js";
+import { isInvoicePortalService } from "../service/service.service.js";
 
 /**
  * Dòng dịch vụ/thiết bị của một đơn hàng (STT 10 — một mã GD có thể có nhiều
@@ -82,6 +83,8 @@ export const UNIT_PRICE_INVALID_MESSAGE = "Đơn giá phải là số và không
 export const QUANTITY_INVALID_MESSAGE = "Số lượng phải là số nguyên từ 1 trở lên";
 export const SUBSCRIBER_CODE_REQUIRED_MESSAGE = "Dòng dịch vụ phải có mã thuê bao";
 export const PAYMENT_TYPE_INVALID_MESSAGE = "Hình thức thanh toán của dòng không hợp lệ";
+export const TERM_MONTHS_REQUIRED_MESSAGE =
+  "Dòng dịch vụ phải nhập Số tháng (chỉ dịch vụ Hóa đơn điện tử mới không cần thời hạn)";
 
 export function subscriberCodeDuplicateMessage(code: string): string {
   return `Mã thuê bao "${code}" bị trùng trong đơn hàng`;
@@ -94,10 +97,26 @@ export function subscriberCodeDuplicateMessage(code: string): string {
  * - `device`: không có mã thuê bao (bỏ qua nếu client gửi kèm), số lượng >= 1.
  * - `amount` luôn do server tính = quantity * unitPrice.
  */
-export function normalizeContractItems(rawItems: ContractItemInput[]): NormalizedContractItem[] {
+export interface NormalizeContractItemsOptions {
+  /** Hình thức thanh toán chung của cả đơn — dùng làm fallback khi dòng không tự khai báo riêng. */
+  contractPaymentMethod?: string | null;
+  /**
+   * Bắt buộc dòng dịch vụ phải có Số tháng, trừ "Trả trước"/Hóa đơn điện tử.
+   * Chỉ bật cho luồng tạo/sửa Đơn hàng qua giao diện (đã có ô nhập Số tháng) —
+   * KHÔNG bật cho luồng import Excel cũ (chưa có cột này, không được hồi tố).
+   */
+  requireTermMonths?: boolean;
+}
+
+export function normalizeContractItems(
+  rawItems: ContractItemInput[],
+  options?: NormalizeContractItemsOptions
+): NormalizedContractItem[] {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     throw new Error(ITEMS_REQUIRED_MESSAGE);
   }
+  const contractPaymentMethod = options?.contractPaymentMethod ?? null;
+  const requireTermMonths = options?.requireTermMonths ?? false;
 
   const seenCodes = new Set<string>();
   return rawItems.map((raw, idx) => {
@@ -142,6 +161,19 @@ export function normalizeContractItems(rawItems: ContractItemInput[]): Normalize
     const paymentType = raw.paymentType ? String(raw.paymentType).trim() : null;
     if (paymentType && !(PAYMENT_METHODS as readonly string[]).includes(paymentType)) {
       throw new Error(PAYMENT_TYPE_INVALID_MESSAGE);
+    }
+
+    // Mọi dịch vụ đều phải có thời hạn sử dụng thật, trừ Hóa đơn điện tử
+    // (dịch vụ dạng thuê bao liên tục, không có mốc hết hạn cố định) và dịch
+    // vụ "Trả trước" (đã có Số tháng trả trước riêng). Không cho để trống rồi
+    // hệ thống tự ngầm định — AM phải nhập tay Số tháng.
+    if (lineType === "service" && requireTermMonths) {
+      const effectivePaymentType = paymentType || contractPaymentMethod || null;
+      const isInvoiceService = isInvoicePortalService(raw.serviceName);
+      const hasValidTermMonths = Number.isInteger(termMonths) && (termMonths as number) > 0;
+      if (effectivePaymentType !== PREPAID_PAYMENT_METHOD && !isInvoiceService && !hasValidTermMonths) {
+        throw new Error(TERM_MONTHS_REQUIRED_MESSAGE);
+      }
     }
 
     return {

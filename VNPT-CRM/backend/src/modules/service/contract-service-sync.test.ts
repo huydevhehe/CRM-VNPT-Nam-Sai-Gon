@@ -401,7 +401,7 @@ test("per-line payment type/term override lets one order mix a prepaid line and 
       {
         lineType: "service",
         serviceGroup: "CNTT",
-        serviceName: "VNPT Invoice",
+        serviceName: "Hóa đơn điện tử",
         subscriberCode: `TB-INV-${suffix}`,
         unitPrice: 100000,
         paymentType: null,

@@ -237,6 +237,8 @@ export interface ContractRecord {
   items?: ContractItemRecord[];
   /** Mẫu hợp đồng (T10, STT 11) — null cho đơn cũ, bắt buộc khi tạo mới. */
   contractTemplate?: string | null;
+  /** "new" (Đăng ký mới) | "renewal" (Gia hạn) — feedback 03/12. */
+  orderType?: "new" | "renewal";
   /** Tự tính: "Đã hoàn thành" khi Triển khai+Thanh toán+Hợp đồng đều xong. */
   overallStatus?: "Đã hoàn thành" | "Chưa hoàn thành";
   /** File hợp đồng đã ký mới nhất — chỉ có khi lấy từ danh sách (GET /contracts). */

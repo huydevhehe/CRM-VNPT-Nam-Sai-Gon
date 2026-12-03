@@ -243,6 +243,24 @@ export class ServiceService {
     return rows.map(toServiceRecord);
   }
 
+  /**
+   * Tra cứu dịch vụ theo Mã thuê bao — dùng khi tạo Đơn hàng "Gia hạn" (feedback
+   * 03/12): AM nhập lại mã thuê bao cũ, hệ thống tự tìm đúng khách hàng/dịch vụ
+   * đang gắn mã đó để tự điền, thay vì tạo nhầm dịch vụ trùng mã dưới khách
+   * hàng khác. Lấy dịch vụ mới nhất nếu lỡ có nhiều bản ghi trùng mã (dữ liệu
+   * cũ trước khi có tính năng này).
+   */
+  async findByCode(code: string): Promise<ServiceRecordDto | null> {
+    const trimmed = code.trim();
+    if (!trimmed) return null;
+    const rows = await query<ServiceRow>(
+      `${SERVICE_SELECT} WHERE s.service_code = ? ORDER BY s.expiration_date DESC LIMIT 1`,
+      [trimmed]
+    );
+    if (!rows.length) return null;
+    return toServiceRecord(rows[0]);
+  }
+
   async create(input: CreateServiceInput, scope: string | null = null): Promise<ServiceRecordDto> {
     if (!isValidServiceGroup(input.serviceGroup)) {
       throw new ServiceServiceError("Nhóm dịch vụ không hợp lệ", 400);

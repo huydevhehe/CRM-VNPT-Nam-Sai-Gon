@@ -126,12 +126,12 @@ export async function apiFetchRaw<T>(
     payload = undefined;
   }
 
-  if (response.status === 401) {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("vnpt:unauthorized"));
-    }
+  if (!response.ok) {
     const message =
       payload?.message || `Yêu cầu thất bại với mã lỗi ${response.status}`;
+    if (typeof window !== "undefined" && response.status === 401) {
+      window.dispatchEvent(new Event("vnpt:unauthorized"));
+    }
     throw new ApiError(message, response.status);
   }
 

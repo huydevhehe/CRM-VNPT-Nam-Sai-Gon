@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, ApiError } from "./client";
 import { ServiceRecord } from "@/lib/crm/types/crm.types";
 
 export interface GetServicesParams {
@@ -23,6 +23,16 @@ export function getServices(params?: GetServicesParams): Promise<ServiceRecord[]
 
 export function getCustomerServices(customerId: string): Promise<ServiceRecord[]> {
   return apiFetch<ServiceRecord[]>(`/customers/${encodeURIComponent(customerId)}/services`);
+}
+
+/** Tra cứu dịch vụ theo Mã thuê bao — dùng cho Đơn hàng "Gia hạn" để tự điền khách hàng. */
+export async function findServiceByCode(code: string): Promise<ServiceRecord | null> {
+  try {
+    return await apiFetch<ServiceRecord>(`/services/by-code/${encodeURIComponent(code)}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
 }
 
 export interface CreateServiceInput {

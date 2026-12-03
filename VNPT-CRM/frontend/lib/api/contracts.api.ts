@@ -30,6 +30,8 @@ export type CreateContractInput = Pick<ContractRecord, "transactionCode" | "chan
   referredByCtvId?: string | null;
   /** Mẫu hợp đồng (T10, STT 11) — bắt buộc khi tạo mới. */
   contractTemplate?: string | null;
+  /** "new" (mặc định) | "renewal" — feedback 03/12. */
+  orderType?: "new" | "renewal";
 };
 
 export type UpdateContractInfoInput = Partial<CreateContractInput>;

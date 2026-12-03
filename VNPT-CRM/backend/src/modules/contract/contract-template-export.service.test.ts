@@ -6,6 +6,7 @@ import { initDatabase, run } from "../../database/db.js";
 import { applySchemaExtensions } from "../../database/schema-extensions.js";
 import { ContractTemplateExportService } from "./contract-template-export.service.js";
 import { convertDocxToPdf, isPdfConversionAvailable } from "./docx-to-pdf.js";
+import { normalizeContractItems, replaceContractItems } from "./contract-items.js";
 
 await initDatabase();
 await applySchemaExtensions();
@@ -190,6 +191,93 @@ test("renderFile: cks_smartca_cn_dn gộp đúng 4 phụ lục (tổ chức, cá
   assert.ok(combinedText.includes("DANH SÁCH CÁ NHÂN CẤP CHỨNG THƯ SỐ"), "Phải chứa phụ lục danh sách cá nhân");
   assert.ok(combinedText.includes("PHỤ LỤC CAM KẾT BẢO VỆ DỮ LIỆU CÁ NHÂN"), "Phải chứa phụ lục bảo vệ dữ liệu");
   assert.ok(combinedText.includes("ĐIỀU KHOẢN SỬ DỤNG DỊCH VỤ CHỨNG THỰC CHỮ KÝ SỐ"), "Phải chứa nội dung điều khoản chung");
+});
+
+test("renderFile: combo_hoa_don_cks điền đúng bảng Giá trị hợp đồng từ contract_items, không còn sót dữ liệu mẫu cũ", async () => {
+  await resetTestData();
+  await insertCustomer("C-COMBO", "CÔNG TY TNHH KHÁCH HÀNG COMBO", "321 Đường Test Combo, Quận 5, TP.HCM", "0388888888");
+  await insertContract("HD-COMBO", "C-COMBO", "combo_hoa_don_cks", "HD-COMBO");
+  const items = normalizeContractItems(
+    [
+      {
+        lineType: "service",
+        serviceName: "Hóa đơn điện tử",
+        packageName: "Gói 500 hóa đơn",
+        subscriberCode: "COMBO-INV-01",
+        unitPrice: 500000,
+      },
+      {
+        lineType: "service",
+        serviceName: "Chữ ký số",
+        packageName: "VNPT-CA 36 tháng",
+        subscriberCode: "COMBO-CKS-01",
+        unitPrice: 1200000,
+        termMonths: 36,
+      },
+    ],
+    { requireTermMonths: false }
+  );
+  await replaceContractItems("HD-COMBO", items);
+
+  const { docx, tpl } = await service.renderFile("HD-COMBO");
+  assert.equal(tpl.key, "combo_hoa_don_cks");
+
+  const zip = new PizZip(docx);
+  const mainXml = zip.file("word/document.xml")!.asText();
+  strictParseOrThrow(mainXml, "word/document.xml (combo_hoa_don_cks)");
+  const text = extractAllText(mainXml);
+
+  assertNoLeftoverPlaceholders(text);
+  assertNoSamplePii(text);
+  // Dữ liệu tĩnh còn sót lại từ hợp đồng mẫu cũ (đáng lẽ là placeholder) không
+  // được xuất hiện nữa trong file mới.
+  assert.ok(!text.includes("HD 300"), "Không được còn sót dữ liệu tĩnh 'HD 300 NEW UD' của hợp đồng mẫu cũ");
+
+  assert.ok(text.includes("Hóa đơn điện tử - Gói 500 hóa đơn"), "Phải hiện đúng Hạng mục dòng 1 từ contract_items");
+  assert.ok(text.includes("Chữ ký số - VNPT-CA 36 tháng"), "Phải hiện đúng Hạng mục dòng 2 từ contract_items");
+  assert.ok(text.includes("500.000"), "Phải hiện đúng đơn giá dòng 1");
+  assert.ok(text.includes("1.200.000"), "Phải hiện đúng đơn giá dòng 2");
+  // Tổng trước VAT = 1.700.000, VAT 8% = 136.000, giá trị hợp đồng = 1.836.000.
+  assert.ok(text.includes("1.700.000"), "Phải tính đúng Tổng cước trước VAT");
+  assert.ok(text.includes("136.000"), "Phải tính đúng tiền thuế VAT");
+  assert.ok(text.includes("1.836.000"), "Phải tính đúng Giá trị hợp đồng");
+});
+
+test("renderFile: fiber_mau_05 điền đúng loaiHinhDichVu/maThueBaoDichVu/phiLapDat/tongCongDichVu, để trống diaChiLapDat/thanhTienChuaVAT/thueVAT", async () => {
+  await resetTestData();
+  await insertCustomer("C-FIBER", "CÔNG TY TNHH KHÁCH HÀNG FIBER", "111 Đường Test Fiber, Quận 7, TP.HCM", "0377777777");
+  await insertContract("HD-FIBER", "C-FIBER", "fiber_mau_05", "HD-FIBER");
+  const items = normalizeContractItems(
+    [
+      {
+        lineType: "service",
+        serviceName: "Internet Fiber",
+        packageName: "Home Net 2",
+        subscriberCode: "FB-SUB-01",
+        unitPrice: 220000,
+        paymentType: "Trả trước",
+        termMonths: 12,
+      },
+      { lineType: "device", serviceName: "Phí lắp đặt", unitPrice: 300000, quantity: 1 },
+    ],
+    { requireTermMonths: true }
+  );
+  await replaceContractItems("HD-FIBER", items);
+
+  const { docx, tpl } = await service.renderFile("HD-FIBER");
+  assert.equal(tpl.key, "fiber_mau_05");
+
+  const zip = new PizZip(docx);
+  const mainXml = zip.file("word/document.xml")!.asText();
+  strictParseOrThrow(mainXml, "word/document.xml (fiber_mau_05)");
+  const text = extractAllText(mainXml);
+
+  assert.ok(text.includes("Internet Fiber - Home Net 2"), "Phải hiện đúng loại hình/gói dịch vụ");
+  assert.ok(text.includes("FB-SUB-01"), "Phải hiện đúng mã thuê bao");
+  assert.ok(text.includes("300.000"), "Phải hiện đúng phí lắp đặt từ dòng thiết bị");
+  assert.ok(text.includes("520.000"), "Tổng cộng dịch vụ phải = 220.000 + 300.000 = 520.000");
+  // Dữ liệu CRM chưa có/chưa tách được -> phải để trống có đánh dấu, không tự bịa.
+  assert.ok(text.includes("……………"), "diaChiLapDat/thanhTienChuaVAT/thueVAT phải để trống có đánh dấu (BLANK_MARK)");
 });
 
 test("renderFile: các mẫu không có phụ lục (hoa_don_dien_tu) vẫn xuất bình thường, không bị gộp altChunk", async () => {

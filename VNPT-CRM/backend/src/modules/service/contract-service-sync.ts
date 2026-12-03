@@ -5,11 +5,13 @@ import { refreshCustomerSummary, type ServiceDb } from "./service.service.js";
 
 export const DEFAULT_TERM_MONTHS = 12;
 /**
- * Dịch vụ KHÔNG trả trước (vd "Trả hàng tháng"/"Theo giá trị hợp đồng" — ví dụ
- * VNPT Invoice) không có thời hạn cố định thật sự; cột `expiration_date` vẫn
- * NOT NULL nên không để trống được, nhưng không được ép mốc 12 tháng (khiến
- * dịch vụ bị báo "sắp hết hạn" sai) khi AM không tự nhập thời hạn — dùng mốc
- * rất xa (10 năm) để không bao giờ lọt vào cửa sổ "sắp hết hạn" (30 ngày).
+ * Chỉ dịch vụ Hóa đơn điện tử (thuê bao liên tục, không có mốc hết hạn) mới
+ * không có thời hạn cố định thật sự — mọi dịch vụ khác giờ bắt buộc AM nhập
+ * Số tháng ở `contract-items.ts` (xem `TERM_MONTHS_REQUIRED_MESSAGE`), nên
+ * nhánh fallback này chỉ còn là lưới an toàn cho dữ liệu cũ (tạo trước khi có
+ * rule bắt buộc) chưa có `term_months`. Cột `expiration_date` vẫn NOT NULL
+ * nên không để trống được — dùng mốc rất xa (10 năm) để không bao giờ lọt
+ * vào cửa sổ "sắp hết hạn" (30 ngày).
  */
 export const NO_FIXED_TERM_MONTHS = 120;
 

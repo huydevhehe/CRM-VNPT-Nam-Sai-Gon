@@ -59,7 +59,7 @@ export const CONTRACT_TEMPLATE_DEFS: readonly ContractTemplateBaseDef[] = [
     key: "combo_hoa_don_cks",
     label: "Combo (Hóa đơn + CKS)",
     file: "combo-hoa-don-cks.docx",
-    supportsItemsTable: false,
+    supportsItemsTable: true,
   },
 ] as const;
 

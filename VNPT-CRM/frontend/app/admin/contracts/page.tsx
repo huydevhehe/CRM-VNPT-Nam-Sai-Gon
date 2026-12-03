@@ -42,6 +42,9 @@ import {
   fetchContractSignedFileBlob,
   ContractPaymentDto,
 } from "@/lib/api/contracts.api";
+import { computeVatAmounts } from "@/lib/crm/pricing";
+import { isInvoicePortalServiceName } from "@/lib/crm/invoice-portal";
+import { findServiceByCode } from "@/lib/api/services.api";
 import { getLeads, getCtvOptions, CtvOption } from "@/lib/api/leads.api";
 import { getCustomLists, type CustomListItem, type CustomList } from "@/lib/api/custom-lists.api";
 import { getCustomers, createCustomer, getCtvOptions as getCustomerCtvOptions, CtvOption as CustomerCtvOption } from "@/lib/api/customers.api";
@@ -118,9 +121,7 @@ interface ItemFormRow {
   subscriberCode: string;
   quantity: string;
   unitPrice: string;
-  /** Hình thức thanh toán riêng của dòng — "" = dùng chung của cả đơn. */
-  paymentType: string;
-  /** Số tháng trả trước riêng của dòng (chỉ áp dụng khi paymentType = "Trả trước"). */
+  /** Số tháng — bỏ trống khi hình thức thanh toán chung của đơn là "Trả trước" (dùng Số tháng trả trước ở cấp đơn) hoặc dịch vụ Hóa đơn điện tử. */
   termMonths: string;
 }
 
@@ -132,7 +133,6 @@ const EMPTY_SERVICE_ITEM: ItemFormRow = {
   subscriberCode: "",
   quantity: "1",
   unitPrice: "",
-  paymentType: "",
   termMonths: "",
 };
 
@@ -145,7 +145,6 @@ const TOKEN_DEVICE_ITEM: ItemFormRow = {
   subscriberCode: "",
   quantity: "1",
   unitPrice: String(TOKEN_DEVICE_PRICE),
-  paymentType: "",
   termMonths: "",
 };
 
@@ -161,7 +160,6 @@ function installFeeItem(catalogItem: CustomListItem): ItemFormRow {
     subscriberCode: "",
     quantity: "1",
     unitPrice: String(catalogItem.price ?? 0),
-    paymentType: "",
     termMonths: "",
   };
 }
@@ -169,6 +167,8 @@ function installFeeItem(catalogItem: CustomListItem): ItemFormRow {
 const ITEMS_REQUIRED_MESSAGE = "Đơn hàng phải có ít nhất một dòng dịch vụ hoặc thiết bị";
 const SUBSCRIBER_CODE_REQUIRED_MESSAGE = "Mỗi dòng dịch vụ phải có mã thuê bao";
 const UNIT_PRICE_REQUIRED_MESSAGE = "Mỗi dòng phải có đơn giá là số và không âm";
+const TERM_MONTHS_REQUIRED_MESSAGE =
+  "Mỗi dòng dịch vụ phải nhập Số tháng (chỉ dịch vụ Hóa đơn điện tử mới không cần thời hạn)";
 
 function itemLineAmount(item: ItemFormRow): number {
   const qty = item.lineType === "device" ? Number(item.quantity || 1) : 1;
@@ -189,7 +189,6 @@ function itemRecordToFormRow(item: {
   subscriberCode: string | null;
   quantity: number;
   unitPrice: number;
-  paymentType?: string | null;
   termMonths?: number | null;
 }): ItemFormRow {
   return {
@@ -200,7 +199,6 @@ function itemRecordToFormRow(item: {
     subscriberCode: item.subscriberCode || "",
     quantity: String(item.quantity || 1),
     unitPrice: String(item.unitPrice ?? ""),
-    paymentType: item.paymentType || "",
     termMonths: item.termMonths ? String(item.termMonths) : "",
   };
 }
@@ -214,13 +212,14 @@ interface OrderFormState {
   paymentMethod: string;
   prepaidMonths: string;
   customerId: string;
-  contractNumber: string;
   contractCode: string;
   signedDate: string;
   termMonths: string;
   detail: ChannelDetailValue;
   /** Mẫu hợp đồng (T10, STT 11) — bắt buộc khi tạo mới. */
   contractTemplate: string;
+  /** "new" = Đăng ký mới, "renewal" = Gia hạn (tra Mã thuê bao tự điền khách hàng). */
+  orderType: "new" | "renewal";
 }
 
 const EMPTY_FORM: OrderFormState = {
@@ -232,12 +231,12 @@ const EMPTY_FORM: OrderFormState = {
   paymentMethod: "",
   prepaidMonths: "",
   customerId: "",
-  contractNumber: "",
   contractCode: "",
   signedDate: "",
   termMonths: "",
   detail: EMPTY_CHANNEL_DETAIL,
   contractTemplate: "",
+  orderType: "new",
 };
 
 export default function ContractsPage() {
@@ -306,6 +305,10 @@ export default function ContractsPage() {
   const [serviceCatalog, setServiceCatalog] = useState<CustomList[]>([]);
   /** Thông tin tham khảo (đơn vị tính/chiết khấu/VAT/loại hình) của mục danh mục vừa chọn cho từng dòng — chỉ để hiển thị, không gửi lên API. */
   const [catalogPickRef, setCatalogPickRef] = useState<Record<number, CustomListItem | null>>({});
+  /** Loại hình (custom_lists) đang chọn ở bước 1 cho từng dòng dịch vụ — dùng để lọc Gói cước ở bước 2. */
+  const [selectedCatalogListId, setSelectedCatalogListId] = useState<Record<number, string>>({});
+  /** Kết quả tra Mã thuê bao khi đơn là "Gia hạn", theo từng dòng — chỉ để hiển thị gợi ý. */
+  const [renewalLookup, setRenewalLookup] = useState<Record<number, "loading" | "found" | "not_found" | null>>({});
   const [showInstallFeeMenu, setShowInstallFeeMenu] = useState(false);
   const [signingOrder, setSigningOrder] = useState<ContractRecord | null>(null);
   const [signedFileToUpload, setSignedFileToUpload] = useState<File | null>(null);
@@ -508,6 +511,45 @@ export default function ContractsPage() {
     setCustomerPickerOpen(true);
   }
 
+  /**
+   * Khi đơn là "Gia hạn", nhập Mã thuê bao xong (blur) thì tự tra dịch vụ đang
+   * gắn mã đó và tự điền khách hàng/tên dịch vụ cho đúng dòng — tránh tạo nhầm
+   * 1 dịch vụ trùng mã dưới khách hàng khác (feedback 03/12).
+   */
+  async function handleRenewalLookup(idx: number, code: string) {
+    const trimmed = code.trim();
+    if (form.orderType !== "renewal" || !trimmed) return;
+    setRenewalLookup((prev) => ({ ...prev, [idx]: "loading" }));
+    try {
+      const found = await findServiceByCode(trimmed);
+      if (!found) {
+        setRenewalLookup((prev) => ({ ...prev, [idx]: "not_found" }));
+        return;
+      }
+      setRenewalLookup((prev) => ({ ...prev, [idx]: "found" }));
+      const matchedCustomer = found.customerId ? customers.find((c) => c.id === found.customerId) : undefined;
+      setForm((prevForm) => {
+        const next = [...prevForm.items];
+        const current = next[idx];
+        if (current) {
+          next[idx] = {
+            ...current,
+            serviceName: current.serviceName || found.serviceName || "",
+            packageName: current.packageName || found.packageName || "",
+          };
+        }
+        return {
+          ...prevForm,
+          items: next,
+          customerId: found.customerId || prevForm.customerId,
+          contractCode: matchedCustomer?.contractCode || prevForm.contractCode,
+        };
+      });
+    } catch {
+      setRenewalLookup((prev) => ({ ...prev, [idx]: "not_found" }));
+    }
+  }
+
   /** Tạo nhanh Khách hàng ngay trong form Đơn hàng, rồi tự chọn khách vừa tạo cho đơn. */
   async function handleQuickCreateCustomer(values: CustomerFormValues) {
     setQuickCreateSaving(true);
@@ -567,6 +609,7 @@ export default function ContractsPage() {
     setCustomerQuery("");
     setCustomerPickerOpen(false);
     setLeadCustomerHint(null);
+    setRenewalLookup({});
     setShowForm(true);
   }
 
@@ -665,7 +708,6 @@ export default function ContractsPage() {
       paymentMethod: order.paymentMethod || "",
       prepaidMonths: order.prepaidMonths ? String(order.prepaidMonths) : "",
       customerId: order.customerId || "",
-      contractNumber: order.contractNumber || "",
       contractCode: order.contractCode || "",
       signedDate: order.signedDate || "",
       termMonths: order.termMonths ? String(order.termMonths) : "",
@@ -674,8 +716,10 @@ export default function ContractsPage() {
         referredByCtvId: order.referredByCtvId ?? "",
       },
       contractTemplate: order.contractTemplate || "",
+      orderType: order.orderType === "renewal" ? "renewal" : "new",
     });
     setFormError(null);
+    setRenewalLookup({});
     setCustomerQuery("");
     setCustomerPickerOpen(false);
     setLeadCustomerHint(null);
@@ -857,6 +901,14 @@ export default function ContractsPage() {
         setFormError(UNIT_PRICE_REQUIRED_MESSAGE);
         return;
       }
+      if (item.lineType === "service") {
+        const isInvoiceLine = isInvoicePortalServiceName(item.serviceName);
+        const effectiveTermMonths = item.termMonths || form.termMonths;
+        if (form.paymentMethod !== PREPAID_METHOD && !isInvoiceLine && !effectiveTermMonths) {
+          setFormError(TERM_MONTHS_REQUIRED_MESSAGE);
+          return;
+        }
+      }
     }
     const serviceCodes = form.items
       .filter((i) => i.lineType === "service")
@@ -877,9 +929,6 @@ export default function ContractsPage() {
         subscriberCode: item.lineType === "service" ? item.subscriberCode.trim() : null,
         quantity: item.lineType === "device" ? Number(item.quantity || 1) : 1,
         unitPrice: Number(item.unitPrice || 0),
-        // Dòng tự khai báo hình thức/thời hạn riêng thì ưu tiên; không thì để
-        // trống, backend tự dùng hình thức/thời hạn chung của cả đơn.
-        paymentType: item.lineType === "service" ? item.paymentType || null : null,
         termMonths: item.termMonths
           ? Number(item.termMonths)
           : form.termMonths
@@ -896,13 +945,13 @@ export default function ContractsPage() {
           paymentMethod: form.paymentMethod || null,
           prepaidMonths: prepaidMonthsPayload,
           customerId: form.customerId,
-          contractNumber: form.contractNumber || null,
           contractCode: form.contractCode || null,
           signedDate: form.signedDate || null,
           termMonths: form.termMonths ? Number(form.termMonths) : null,
           channelSourceId: form.detail.channelSourceId || null,
           referredByCtvId: form.detail.referredByCtvId || null,
           contractTemplate: form.contractTemplate || null,
+          orderType: form.orderType,
         });
 
         setData((prev) => prev.map((row) => (row.id === editingId ? updated : row)));
@@ -918,13 +967,13 @@ export default function ContractsPage() {
           paymentMethod: form.paymentMethod || null,
           prepaidMonths: prepaidMonthsPayload,
           customerId: form.customerId,
-          contractNumber: form.contractNumber || null,
           contractCode: form.contractCode || null,
           signedDate: form.signedDate || null,
           termMonths: form.termMonths ? Number(form.termMonths) : null,
           channelSourceId: form.detail.channelSourceId || null,
           referredByCtvId: form.detail.referredByCtvId || null,
           contractTemplate: form.contractTemplate || null,
+          orderType: form.orderType,
         });
 
         setData((prev) => [created, ...prev]);
@@ -1473,7 +1522,7 @@ export default function ContractsPage() {
       {/* Create / Edit Order Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-7xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold text-slate-900">
                 {editingId ? "Chỉnh sửa đơn hàng" : "Tạo đơn hàng"}
@@ -1506,6 +1555,35 @@ export default function ContractsPage() {
                   </select>
                 </div>
               )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Loại đơn</label>
+                <div className="flex gap-2">
+                  {(["new", "renewal"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      data-testid={`order-type-${t}`}
+                      onClick={() => {
+                        setForm({ ...form, orderType: t });
+                        setRenewalLookup({});
+                      }}
+                      className={`flex-1 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                        form.orderType === t
+                          ? "border-vnpt bg-sky-50 text-vnpt"
+                          : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                      }`}
+                    >
+                      {t === "new" ? "Đăng ký mới" : "Gia hạn"}
+                    </button>
+                  ))}
+                </div>
+                {form.orderType === "renewal" && (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Nhập Mã thuê bao cũ ở dòng dịch vụ bên dưới — hệ thống tự tra và điền khách hàng.
+                  </p>
+                )}
+              </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
@@ -1756,41 +1834,66 @@ export default function ContractsPage() {
                           className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                         />
                         {item.lineType === "service" && serviceCatalog.length > 0 && (
-                          <select
-                            data-testid={`item-catalog-pick-${idx}`}
-                            value=""
-                            onChange={(e) => {
-                              const [listId, itemId] = e.target.value.split("::");
-                              const list = serviceCatalog.find((l) => l.id === listId);
-                              const catalogItem = list?.items.find((i) => i.id === itemId);
-                              if (!list || !catalogItem) return;
-                              const next = [...form.items];
-                              next[idx] = {
-                                ...item,
-                                serviceName: list.name,
-                                packageName: catalogItem.value,
-                                unitPrice:
-                                  catalogItem.price !== null ? String(catalogItem.price) : item.unitPrice,
-                              };
-                              setForm({ ...form, items: next });
-                              setCatalogPickRef((prev) => ({ ...prev, [idx]: catalogItem }));
-                            }}
-                            className="mt-1 w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
-                          >
-                            <option value="">— Chọn từ danh mục Sản phẩm/Dịch vụ —</option>
-                            {serviceCatalog.map((list) => (
-                              <optgroup key={list.id} label={list.name}>
-                                {list.items
-                                  .filter((i) => i.active)
+                          <div className="mt-1 flex flex-col gap-1">
+                            <select
+                              data-testid={`item-catalog-list-${idx}`}
+                              value={selectedCatalogListId[idx] ?? ""}
+                              onChange={(e) => {
+                                const listId = e.target.value;
+                                setSelectedCatalogListId((prev) => ({ ...prev, [idx]: listId }));
+                                // Đổi Loại hình thì bỏ Gói cước đã chọn trước đó của loại khác.
+                                setCatalogPickRef((prev) => ({ ...prev, [idx]: null }));
+                              }}
+                              className="w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
+                            >
+                              <option value="">— Chọn Loại hình —</option>
+                              {serviceCatalog.map((list) => (
+                                <option key={list.id} value={list.id}>
+                                  {list.name}
+                                </option>
+                              ))}
+                            </select>
+                            {selectedCatalogListId[idx] && (
+                              <select
+                                data-testid={`item-catalog-pick-${idx}`}
+                                value=""
+                                onChange={(e) => {
+                                  const list = serviceCatalog.find(
+                                    (l) => l.id === selectedCatalogListId[idx]
+                                  );
+                                  const catalogItem = list?.items.find((i) => i.id === e.target.value);
+                                  if (!list || !catalogItem) return;
+                                  const priceWithVat =
+                                    catalogItem.price !== null
+                                      ? (computeVatAmounts(catalogItem.price, catalogItem.vatPercent ?? 0)
+                                          ?.priceWithVat ?? catalogItem.price)
+                                      : null;
+                                  const next = [...form.items];
+                                  next[idx] = {
+                                    ...item,
+                                    serviceName: list.name,
+                                    packageName: catalogItem.value,
+                                    unitPrice:
+                                      priceWithVat !== null ? String(Math.round(priceWithVat)) : item.unitPrice,
+                                  };
+                                  setForm({ ...form, items: next });
+                                  setCatalogPickRef((prev) => ({ ...prev, [idx]: catalogItem }));
+                                }}
+                                className="w-full rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1 text-[11px] text-sky-700 focus:border-vnpt focus:outline-none"
+                              >
+                                <option value="">— Chọn Gói cước —</option>
+                                {serviceCatalog
+                                  .find((l) => l.id === selectedCatalogListId[idx])
+                                  ?.items.filter((i) => i.active)
                                   .map((i) => (
-                                    <option key={i.id} value={`${list.id}::${i.id}`}>
+                                    <option key={i.id} value={i.id}>
                                       {i.value}
                                       {i.price !== null ? ` (${i.price.toLocaleString("vi-VN")}đ)` : ""}
                                     </option>
                                   ))}
-                              </optgroup>
-                            ))}
-                          </select>
+                              </select>
+                            )}
+                          </div>
                         )}
                         {catalogPickRef[idx] &&
                           (catalogPickRef[idx]!.unit ||
@@ -1807,7 +1910,7 @@ export default function ContractsPage() {
                                   ? `CK ${catalogPickRef[idx]!.discountPercent}%`
                                   : null,
                                 catalogPickRef[idx]!.vatPercent !== null
-                                  ? `VAT ${catalogPickRef[idx]!.vatPercent}%`
+                                  ? `VAT ${catalogPickRef[idx]!.vatPercent}% (đơn giá đã tự gồm VAT)`
                                   : null,
                                 catalogPickRef[idx]!.categoryNote,
                               ]
@@ -1845,59 +1948,53 @@ export default function ContractsPage() {
                                 const next = [...form.items];
                                 next[idx] = { ...item, subscriberCode: e.target.value };
                                 setForm({ ...form, items: next });
+                                setRenewalLookup((prev) => ({ ...prev, [idx]: null }));
                               }}
+                              onBlur={(e) => handleRenewalLookup(idx, e.target.value)}
                               placeholder="0901234567"
                               className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                             />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
-                              Hình thức riêng
-                            </label>
-                            <select
-                              value={item.paymentType}
-                              onChange={(e) => {
-                                const next = [...form.items];
-                                next[idx] = {
-                                  ...item,
-                                  paymentType: e.target.value,
-                                  termMonths: e.target.value === PREPAID_METHOD ? item.termMonths : "",
-                                };
-                                setForm({ ...form, items: next });
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
-                            >
-                              <option value="">— Theo đơn hàng —</option>
-                              {PAYMENT_METHODS.map((m) => (
-                                <option key={m} value={m}>
-                                  {m}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          {item.paymentType === PREPAID_METHOD && (
-                            <div className="sm:col-span-1">
-                              <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
-                                Số tháng
-                              </label>
-                              <select
-                                value={item.termMonths}
-                                onChange={(e) => {
-                                  const next = [...form.items];
-                                  next[idx] = { ...item, termMonths: e.target.value };
-                                  setForm({ ...form, items: next });
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                            {form.orderType === "renewal" && renewalLookup[idx] && (
+                              <p
+                                data-testid={`item-renewal-lookup-${idx}`}
+                                className={`mt-1 text-[10px] ${
+                                  renewalLookup[idx] === "found"
+                                    ? "text-emerald-600"
+                                    : renewalLookup[idx] === "loading"
+                                      ? "text-slate-400"
+                                      : "text-amber-600"
+                                }`}
                               >
-                                <option value="">—</option>
-                                {PREPAID_MONTH_OPTIONS.map((m) => (
-                                  <option key={m} value={String(m)}>
-                                    {m}th
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
+                                {renewalLookup[idx] === "loading"
+                                  ? "Đang tra Mã thuê bao..."
+                                  : renewalLookup[idx] === "found"
+                                    ? "Đã tìm thấy — tự điền khách hàng"
+                                    : "Không tìm thấy dịch vụ nào dùng mã này — kiểm tra lại hoặc coi như đăng ký mới"}
+                              </p>
+                            )}
+                          </div>
+                          {!isPrepaid &&
+                            !isInvoicePortalServiceName(item.serviceName) && (
+                              <div className="sm:col-span-2">
+                                <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                                  Số tháng <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  step={1}
+                                  data-testid={`item-term-months-${idx}`}
+                                  value={item.termMonths}
+                                  onChange={(e) => {
+                                    const next = [...form.items];
+                                    next[idx] = { ...item, termMonths: e.target.value };
+                                    setForm({ ...form, items: next });
+                                  }}
+                                  placeholder="VD: 24"
+                                  className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
+                                />
+                              </div>
+                            )}
                         </>
                       ) : (
                         <div className="sm:col-span-1">
@@ -2060,18 +2157,7 @@ export default function ContractsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Số hợp đồng
-                  </label>
-                  <input
-                    value={form.contractNumber}
-                    onChange={(e) => setForm({ ...form, contractNumber: e.target.value })}
-                    placeholder="Tự sinh nếu để trống"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Ngày ký / ngày tạo đơn
