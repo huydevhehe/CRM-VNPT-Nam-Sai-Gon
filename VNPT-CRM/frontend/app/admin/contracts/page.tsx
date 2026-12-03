@@ -121,9 +121,7 @@ interface ItemFormRow {
   subscriberCode: string;
   quantity: string;
   unitPrice: string;
-  /** Hình thức thanh toán riêng của dòng — "" = dùng chung của cả đơn. */
-  paymentType: string;
-  /** Số tháng trả trước riêng của dòng (chỉ áp dụng khi paymentType = "Trả trước"). */
+  /** Số tháng — bỏ trống khi hình thức thanh toán chung của đơn là "Trả trước" (dùng Số tháng trả trước ở cấp đơn) hoặc dịch vụ Hóa đơn điện tử. */
   termMonths: string;
 }
 
@@ -135,7 +133,6 @@ const EMPTY_SERVICE_ITEM: ItemFormRow = {
   subscriberCode: "",
   quantity: "1",
   unitPrice: "",
-  paymentType: "",
   termMonths: "",
 };
 
@@ -148,7 +145,6 @@ const TOKEN_DEVICE_ITEM: ItemFormRow = {
   subscriberCode: "",
   quantity: "1",
   unitPrice: String(TOKEN_DEVICE_PRICE),
-  paymentType: "",
   termMonths: "",
 };
 
@@ -164,7 +160,6 @@ function installFeeItem(catalogItem: CustomListItem): ItemFormRow {
     subscriberCode: "",
     quantity: "1",
     unitPrice: String(catalogItem.price ?? 0),
-    paymentType: "",
     termMonths: "",
   };
 }
@@ -194,7 +189,6 @@ function itemRecordToFormRow(item: {
   subscriberCode: string | null;
   quantity: number;
   unitPrice: number;
-  paymentType?: string | null;
   termMonths?: number | null;
 }): ItemFormRow {
   return {
@@ -205,7 +199,6 @@ function itemRecordToFormRow(item: {
     subscriberCode: item.subscriberCode || "",
     quantity: String(item.quantity || 1),
     unitPrice: String(item.unitPrice ?? ""),
-    paymentType: item.paymentType || "",
     termMonths: item.termMonths ? String(item.termMonths) : "",
   };
 }
@@ -219,7 +212,6 @@ interface OrderFormState {
   paymentMethod: string;
   prepaidMonths: string;
   customerId: string;
-  contractNumber: string;
   contractCode: string;
   signedDate: string;
   termMonths: string;
@@ -239,7 +231,6 @@ const EMPTY_FORM: OrderFormState = {
   paymentMethod: "",
   prepaidMonths: "",
   customerId: "",
-  contractNumber: "",
   contractCode: "",
   signedDate: "",
   termMonths: "",
@@ -717,7 +708,6 @@ export default function ContractsPage() {
       paymentMethod: order.paymentMethod || "",
       prepaidMonths: order.prepaidMonths ? String(order.prepaidMonths) : "",
       customerId: order.customerId || "",
-      contractNumber: order.contractNumber || "",
       contractCode: order.contractCode || "",
       signedDate: order.signedDate || "",
       termMonths: order.termMonths ? String(order.termMonths) : "",
@@ -912,10 +902,9 @@ export default function ContractsPage() {
         return;
       }
       if (item.lineType === "service") {
-        const effectivePaymentType = item.paymentType || form.paymentMethod;
         const isInvoiceLine = isInvoicePortalServiceName(item.serviceName);
         const effectiveTermMonths = item.termMonths || form.termMonths;
-        if (effectivePaymentType !== PREPAID_METHOD && !isInvoiceLine && !effectiveTermMonths) {
+        if (form.paymentMethod !== PREPAID_METHOD && !isInvoiceLine && !effectiveTermMonths) {
           setFormError(TERM_MONTHS_REQUIRED_MESSAGE);
           return;
         }
@@ -940,9 +929,6 @@ export default function ContractsPage() {
         subscriberCode: item.lineType === "service" ? item.subscriberCode.trim() : null,
         quantity: item.lineType === "device" ? Number(item.quantity || 1) : 1,
         unitPrice: Number(item.unitPrice || 0),
-        // Dòng tự khai báo hình thức/thời hạn riêng thì ưu tiên; không thì để
-        // trống, backend tự dùng hình thức/thời hạn chung của cả đơn.
-        paymentType: item.lineType === "service" ? item.paymentType || null : null,
         termMonths: item.termMonths
           ? Number(item.termMonths)
           : form.termMonths
@@ -959,7 +945,6 @@ export default function ContractsPage() {
           paymentMethod: form.paymentMethod || null,
           prepaidMonths: prepaidMonthsPayload,
           customerId: form.customerId,
-          contractNumber: form.contractNumber || null,
           contractCode: form.contractCode || null,
           signedDate: form.signedDate || null,
           termMonths: form.termMonths ? Number(form.termMonths) : null,
@@ -982,7 +967,6 @@ export default function ContractsPage() {
           paymentMethod: form.paymentMethod || null,
           prepaidMonths: prepaidMonthsPayload,
           customerId: form.customerId,
-          contractNumber: form.contractNumber || null,
           contractCode: form.contractCode || null,
           signedDate: form.signedDate || null,
           termMonths: form.termMonths ? Number(form.termMonths) : null,
@@ -1538,7 +1522,7 @@ export default function ContractsPage() {
       {/* Create / Edit Order Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          <div className="w-full max-w-7xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold text-slate-900">
                 {editingId ? "Chỉnh sửa đơn hàng" : "Tạo đơn hàng"}
@@ -1989,56 +1973,9 @@ export default function ContractsPage() {
                               </p>
                             )}
                           </div>
-                          <div className="sm:col-span-2">
-                            <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
-                              Hình thức riêng
-                            </label>
-                            <select
-                              value={item.paymentType}
-                              onChange={(e) => {
-                                const next = [...form.items];
-                                next[idx] = {
-                                  ...item,
-                                  paymentType: e.target.value,
-                                  termMonths: e.target.value === PREPAID_METHOD ? item.termMonths : "",
-                                };
-                                setForm({ ...form, items: next });
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
-                            >
-                              <option value="">— Theo đơn hàng —</option>
-                              {PAYMENT_METHODS.map((m) => (
-                                <option key={m} value={m}>
-                                  {m}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          {item.paymentType === PREPAID_METHOD ? (
-                            <div className="sm:col-span-1">
-                              <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
-                                Số tháng
-                              </label>
-                              <select
-                                value={item.termMonths}
-                                onChange={(e) => {
-                                  const next = [...form.items];
-                                  next[idx] = { ...item, termMonths: e.target.value };
-                                  setForm({ ...form, items: next });
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
-                              >
-                                <option value="">—</option>
-                                {PREPAID_MONTH_OPTIONS.map((m) => (
-                                  <option key={m} value={String(m)}>
-                                    {m}th
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          ) : (
+                          {!isPrepaid &&
                             !isInvoicePortalServiceName(item.serviceName) && (
-                              <div className="sm:col-span-1">
+                              <div className="sm:col-span-2">
                                 <label className="mb-0.5 block text-[10px] font-semibold text-slate-500">
                                   Số tháng <span className="text-rose-500">*</span>
                                 </label>
@@ -2057,8 +1994,7 @@ export default function ContractsPage() {
                                   className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-vnpt focus:outline-none"
                                 />
                               </div>
-                            )
-                          )}
+                            )}
                         </>
                       ) : (
                         <div className="sm:col-span-1">
@@ -2221,18 +2157,7 @@ export default function ContractsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Số hợp đồng
-                  </label>
-                  <input
-                    value={form.contractNumber}
-                    onChange={(e) => setForm({ ...form, contractNumber: e.target.value })}
-                    placeholder="Tự sinh nếu để trống"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-vnpt focus:outline-none"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600">
                     Ngày ký / ngày tạo đơn
